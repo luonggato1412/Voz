@@ -46,6 +46,8 @@ class SwipePageDecisionTest {
     @Test
     fun flickAgainstDragDirection_isIgnored() {
         assertEquals(SwipePageAction.NONE, resolve(dx = -130f, velocity = 2200f))
+        assertEquals(SwipePageAction.NONE, resolve(dx = -260f, velocity = 1200f))
+        assertEquals(SwipePageAction.NONE, resolve(dx = 260f, velocity = -1200f))
     }
 
     @Test

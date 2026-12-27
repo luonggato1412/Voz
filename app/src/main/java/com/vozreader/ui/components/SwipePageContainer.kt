@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +54,7 @@ enum class SwipePageAction {
  */
 object SwipePageDecision {
 
-    const val HORIZONTAL_LOCK_RATIO = 1.3f
+    const val HORIZONTAL_LOCK_RATIO = 1.4f
 
     fun isInsideEdgeExclusion(
         startX: Float,
@@ -88,6 +89,7 @@ object SwipePageDecision {
      * Resolves whether releasing a horizontal drag should switch pages.
      * - Swiping left (`totalDx < 0`) advances to the next page.
      * - Swiping right (`totalDx > 0`) returns to the previous page.
+     * - Reverse flicking against the drag direction cancels the page turn.
      */
     fun resolveAction(
         totalDx: Float,
@@ -98,6 +100,13 @@ object SwipePageDecision {
         hasPrev: Boolean,
         hasNext: Boolean,
     ): SwipePageAction {
+        if (totalDx == 0f) return SwipePageAction.NONE
+
+        // Cancel if user flicked back strongly in the opposite direction before lifting finger.
+        val reverseFlickThreshold = quickFlickVelocityPxPerSec * 0.5f
+        if (totalDx < 0f && velocityPxPerSec > reverseFlickThreshold) return SwipePageAction.NONE
+        if (totalDx > 0f && velocityPxPerSec < -reverseFlickThreshold) return SwipePageAction.NONE
+
         val passedDistance = abs(totalDx) >= triggerDistancePx
         val passedFlick = abs(totalDx) >= quickFlickDistancePx &&
             abs(velocityPxPerSec) >= quickFlickVelocityPxPerSec &&
@@ -118,9 +127,11 @@ object SwipePageDecision {
  * - Swipe left (right-to-left) -> next page
  * - Swipe right (left-to-right) -> previous page
  *
- * Preserves Android system edge-back gestures (24dp edge exclusion), vertical LazyColumn scrolling,
- * PullToRefresh, and horizontally scrollable children (such as CodeBlock) by checking consumption
- * on the Main pointer pass.
+ * Uses two-phase pointer interception:
+ * 1. Pre-lock (`PointerEventPass.Main`): respects children (`LazyColumn`, `PullToRefreshBox`, horizontal `CodeBlock`)
+ *    and preserves Android 24dp system edge-back gestures.
+ * 2. Post-lock (`PointerEventPass.Initial`): intercepts events top-down so vertical lists cannot hijack mid-arc
+ *    and row `clickable` handlers do not fire on finger release.
  */
 @Composable
 fun SwipePageContainer(
@@ -142,9 +153,9 @@ fun SwipePageContainer(
     val currentOnNext by rememberUpdatedState(onNextPage)
 
     val edgeExclusionPx = with(density) { 24.dp.toPx() }
-    val triggerDistancePx = with(density) { 76.dp.toPx() }
-    val quickFlickDistancePx = with(density) { 42.dp.toPx() }
-    val quickFlickVelocityPxPerSec = with(density) { 620.dp.toPx() }
+    val triggerDistancePx = with(density) { 78.dp.toPx() }
+    val quickFlickDistancePx = with(density) { 40.dp.toPx() }
+    val quickFlickVelocityPxPerSec = with(density) { 750.dp.toPx() }
     val maxVisualDragPx = with(density) { 112.dp.toPx() }
     val boundaryMaxDragPx = with(density) { 44.dp.toPx() }
     val showIndicatorThresholdPx = with(density) { 14.dp.toPx() }
@@ -155,9 +166,9 @@ fun SwipePageContainer(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val touchSlop = viewConfiguration.touchSlop
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
                     if (!currentEnabled) return@awaitEachGesture
                     if (SwipePageDecision.isInsideEdgeExclusion(
                             startX = down.position.x,
@@ -170,90 +181,81 @@ fun SwipePageContainer(
 
                     val pointerId = down.id
                     val startPos = down.position
-                    val startTimeMs = down.uptimeMillis
                     var lockedHorizontal = false
-                    var lastRawDx = 0f
-                    var lastTimeMs = startTimeMs
-                    var crossedThresholdHaptic = false
+                    var lockOriginX = startPos.x
 
-                    while (true) {
+                    // Phase 1: Observe in Main pass so child scrollers get priority.
+                    while (!lockedHorizontal) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-
-                        if (!change.pressed) {
-                            if (lockedHorizontal) {
-                                val elapsedSec = ((change.uptimeMillis - startTimeMs).coerceAtLeast(1L)) / 1000f
-                                val velocity = lastRawDx / elapsedSec
-                                val pageState = currentPagination
-                                val action = SwipePageDecision.resolveAction(
-                                    totalDx = lastRawDx,
-                                    velocityPxPerSec = velocity,
-                                    triggerDistancePx = triggerDistancePx,
-                                    quickFlickDistancePx = quickFlickDistancePx,
-                                    quickFlickVelocityPxPerSec = quickFlickVelocityPxPerSec,
-                                    hasPrev = pageState.hasPrev,
-                                    hasNext = pageState.hasNext,
-                                )
-                                when (action) {
-                                    SwipePageAction.NEXT_PAGE -> currentOnNext()
-                                    SwipePageAction.PREV_PAGE -> currentOnPrev()
-                                    SwipePageAction.NONE -> Unit
-                                }
-                                scope.launch {
-                                    dragOffset.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow,
-                                        ),
-                                    )
-                                }
-                            }
-                            break
-                        }
-
-                        // Respect children that already consumed the gesture (e.g. vertical scroll or horizontal code blocks).
-                        if (!lockedHorizontal && change.isConsumed) {
-                            break
-                        }
+                        if (event.changes.count { it.pressed } > 1) return@awaitEachGesture
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: return@awaitEachGesture
+                        if (!change.pressed || change.isConsumed) return@awaitEachGesture
 
                         val totalDx = change.position.x - startPos.x
                         val totalDy = change.position.y - startPos.y
 
-                        if (!lockedHorizontal) {
-                            if (SwipePageDecision.shouldAbortForVertical(totalDx, totalDy, touchSlop)) {
+                        if (SwipePageDecision.shouldAbortForVertical(totalDx, totalDy, touchSlop)) {
+                            return@awaitEachGesture
+                        }
+                        if (SwipePageDecision.shouldLockHorizontal(totalDx, totalDy, touchSlop)) {
+                            if (!currentEnabled) return@awaitEachGesture
+                            lockedHorizontal = true
+                            lockOriginX = change.position.x
+                            change.consume()
+                        }
+                    }
+
+                    // Phase 2: Locked horizontal swipe in Initial pass + VelocityTracker.
+                    val velocityTracker = VelocityTracker()
+                    var lastRawDx = 0f
+                    var crossedThresholdHaptic = false
+                    var releasedNormally = false
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } > 1) {
+                                releasedNormally = false
                                 break
                             }
-                            if (SwipePageDecision.shouldLockHorizontal(totalDx, totalDy, touchSlop)) {
-                                lockedHorizontal = true
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                            if (change == null) {
+                                releasedNormally = false
+                                break
                             }
-                        }
 
-                        if (lockedHorizontal) {
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                            if (!change.pressed) {
+                                change.consume()
+                                releasedNormally = true
+                                break
+                            }
+
+                            val rawDx = change.position.x - lockOriginX
+                            lastRawDx = rawDx
                             change.consume()
-                            lastRawDx = totalDx
-                            lastTimeMs = change.uptimeMillis
 
                             val pageState = currentPagination
-                            val canSwipeDir = (totalDx < 0f && pageState.hasNext) ||
-                                (totalDx > 0f && pageState.hasPrev)
+                            val canSwipeDir = (rawDx < 0f && pageState.hasNext) ||
+                                (rawDx > 0f && pageState.hasPrev)
 
                             val damped = if (canSwipeDir) {
-                                val absDx = abs(totalDx)
+                                val absDx = abs(rawDx)
                                 val effective = if (absDx <= triggerDistancePx) {
                                     absDx
                                 } else {
                                     triggerDistancePx + (absDx - triggerDistancePx) * 0.35f
                                 }
-                                sign(totalDx) * effective.coerceAtMost(maxVisualDragPx)
+                                sign(rawDx) * effective.coerceAtMost(maxVisualDragPx)
                             } else {
-                                sign(totalDx) * (abs(totalDx) * 0.32f).coerceAtMost(boundaryMaxDragPx)
+                                sign(rawDx) * (abs(rawDx) * 0.32f).coerceAtMost(boundaryMaxDragPx)
                             }
 
-                            if (canSwipeDir && abs(totalDx) >= triggerDistancePx && !crossedThresholdHaptic) {
+                            if (canSwipeDir && abs(rawDx) >= triggerDistancePx && !crossedThresholdHaptic) {
                                 crossedThresholdHaptic = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (abs(totalDx) < triggerDistancePx * 0.85f) {
+                            } else if (abs(rawDx) < triggerDistancePx * 0.85f) {
                                 crossedThresholdHaptic = false
                             }
 
@@ -261,10 +263,26 @@ fun SwipePageContainer(
                                 dragOffset.snapTo(damped)
                             }
                         }
-                    }
 
-                    // Ensure we always settle back if gesture was cancelled unexpectedly.
-                    if (lockedHorizontal && dragOffset.value != 0f && lastTimeMs >= startTimeMs) {
+                        if (releasedNormally && currentEnabled) {
+                            val velocityX = velocityTracker.calculateVelocity().x
+                            val pageState = currentPagination
+                            val action = SwipePageDecision.resolveAction(
+                                totalDx = lastRawDx,
+                                velocityPxPerSec = velocityX,
+                                triggerDistancePx = triggerDistancePx,
+                                quickFlickDistancePx = quickFlickDistancePx,
+                                quickFlickVelocityPxPerSec = quickFlickVelocityPxPerSec,
+                                hasPrev = pageState.hasPrev,
+                                hasNext = pageState.hasNext,
+                            )
+                            when (action) {
+                                SwipePageAction.NEXT_PAGE -> currentOnNext()
+                                SwipePageAction.PREV_PAGE -> currentOnPrev()
+                                SwipePageAction.NONE -> Unit
+                            }
+                        }
+                    } finally {
                         scope.launch {
                             dragOffset.animateTo(
                                 targetValue = 0f,
@@ -280,17 +298,15 @@ fun SwipePageContainer(
     ) {
         val currentOffset = dragOffset.value
 
-        // Content shifts subtly with the finger for tactile page-turn feedback.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationX = currentOffset * 0.18f
+                    translationX = currentOffset * 0.22f
                 },
             content = content,
         )
 
-        // Floating edge pill indicator during horizontal swipe.
         if (abs(currentOffset) > showIndicatorThresholdPx) {
             val swipingToNext = currentOffset < 0f
             val canTurn = if (swipingToNext) pagination.hasNext else pagination.hasPrev

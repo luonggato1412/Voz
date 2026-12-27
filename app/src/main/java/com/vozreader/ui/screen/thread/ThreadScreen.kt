@@ -315,6 +315,7 @@ fun ThreadScreen(
                 pagination = state.pagination,
                 onPrevPage = { viewModel.loadPage(page = state.pagination.currentPage - 1, unread = false) },
                 onNextPage = { viewModel.loadPage(page = state.pagination.currentPage + 1, unread = false) },
+                enabled = !state.isLoading && !state.isRefreshing,
                 modifier = Modifier.padding(innerPadding),
             ) {
             PullToRefreshBox(

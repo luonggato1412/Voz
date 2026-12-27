@@ -273,17 +273,18 @@ fun ForumScreen(
                 modifier = Modifier.padding(innerPadding),
             )
 
-            !hasAnyThreads && state.subForums.isEmpty() -> EmptyView(
-                message = "Không có thớt nào phù hợp.",
-                modifier = Modifier.padding(innerPadding),
-            )
-
             else -> SwipePageContainer(
                 pagination = state.pagination,
                 onPrevPage = { viewModel.loadPage(state.pagination.currentPage - 1) },
                 onNextPage = { viewModel.loadPage(state.pagination.currentPage + 1) },
+                enabled = !state.isLoading && !state.isRefreshing,
                 modifier = Modifier.padding(innerPadding),
             ) {
+            if (!hasAnyThreads && state.subForums.isEmpty()) {
+                EmptyView(
+                    message = "Không có thớt nào phù hợp.",
+                )
+            } else {
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
@@ -388,6 +389,7 @@ fun ForumScreen(
                         }
                     }
                 }
+            }
             }
                 if (state.isLoading) {
                     LinearProgressIndicator(
