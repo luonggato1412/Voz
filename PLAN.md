@@ -164,9 +164,9 @@ Voz/
 - [x] Viết Unit Tests cho tầng mạng và vượt qua `./gradlew testDebugUnitTest assembleDebug`.
 
 ### Phase 2: Tầng Parser Jsoup & Unit Tests
-- [ ] Xây dựng `VozHtmlParser` tách nhỏ theo từng module: `ForumListParser`, `ThreadListParser`, `ThreadDetailParser`, `BbCodeParser` (xử lý Quote lồng nhau, Spoiler, Code block, Video/YouTube, Ảnh, Link Imgur).
-- [ ] Parse `csrfToken` (`_xfToken`) và thông tin `Visitor` (tên, avatar, badge thông báo/inbox) từ mọi trang tải về.
-- [ ] Viết Unit Test kiểm chứng parser với các file HTML mẫu trong `src/test/resources/fixtures/`.
+- [x] Xây dựng `VozHtmlParser` tách nhỏ theo từng module: `ForumListParser`, `ThreadListParser`, `ThreadDetailParser`, `BbCodeParser` (xử lý Quote lồng nhau, Spoiler, Code block, Video/YouTube, Ảnh, Link Imgur).
+- [x] Parse `csrfToken` (`_xfToken`) và thông tin `Visitor` (tên, avatar, badge thông báo/inbox) từ mọi trang tải về.
+- [x] Viết Unit Test kiểm chứng parser với các file HTML mẫu trong `src/test/resources/fixtures/`.
 
 ### Phase 3: Giao diện MVP Chỉ đọc
 - [ ] Thiết lập Material 3 Theme (Light, Dark, AMOLED Black) và điều chỉnh cỡ chữ động.
