@@ -40,6 +40,7 @@ class VozClient(
         ajaxJson: Boolean = false,
         xfToken: String? = null,
         requestUri: String? = null,
+        allowCloudflarePrompt: Boolean = true,
     ): VozHttpResponse {
         val url = resolveUrl(pathOrUrl, ajaxJson = ajaxJson, xfToken = xfToken, requestUri = requestUri)
         val requestBuilder = Request.Builder()
@@ -51,7 +52,10 @@ class VozClient(
         }
         headers.forEach { (k, v) -> requestBuilder.header(k, v) }
 
-        return executeWithCloudflareRetry(requestBuilder.build())
+        return executeWithCloudflareRetry(
+            request = requestBuilder.build(),
+            allowCloudflarePrompt = allowCloudflarePrompt,
+        )
     }
 
     suspend fun postForm(
@@ -93,13 +97,16 @@ class VozClient(
         return executeWithCloudflareRetry(requestBuilder.build())
     }
 
-    private suspend fun executeWithCloudflareRetry(request: Request): VozHttpResponse {
+    private suspend fun executeWithCloudflareRetry(
+        request: Request,
+        allowCloudflarePrompt: Boolean = true,
+    ): VozHttpResponse {
         var attempt = 0
         while (true) {
             try {
                 return executeOnce(request)
             } catch (cfException: VozException.CloudflareChallengeException) {
-                if (attempt >= MAX_CLOUDFLARE_RETRIES) {
+                if (!allowCloudflarePrompt || attempt >= MAX_CLOUDFLARE_RETRIES) {
                     throw cfException
                 }
                 val previousClearance = cookieSyncManager?.getOkHttpCookieValue(

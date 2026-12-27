@@ -101,6 +101,7 @@ jobs:
           - Chỉ xem bài chủ thớt (OP), Bookmark & Lịch sử 30 ngày (Room DB), Tìm kiếm, Danh sách chặn (Ignore List), Deep Link voz.vn, xem ảnh toàn màn hình zoom & lưu về máy.
           - Kiểm tra và tải cập nhật APK trực tiếp trong ứng dụng từ GitHub Releases.
           - Vuốt trái/phải trong chuyên mục và thớt để sang trang sau / lùi trang trước.
+          - Tải trước ngầm 1–2 trang kế tiếp (Prefetch) giúp vuốt chuyển trang tức thì, có thể tùy chỉnh trong Cài đặt.
 
           ### Checksum
           - \`${APK_NAME}\`

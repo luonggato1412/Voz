@@ -131,4 +131,74 @@ class ForumRepositoryTest {
             assertEquals(404, e.statusCode)
         }
     }
+
+    @Test
+    fun pagePrefetchPlannerComputesForwardBackwardAndBoundaryPages() {
+        // Page 1 / 50 forward -> [2, 3]
+        assertEquals(
+            listOf(2, 3),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 1, totalPages = 50, prefetchCount = 2, movingForward = true),
+        )
+        // Page 1 / 50 with count=1 -> [2]
+        assertEquals(
+            listOf(2),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 1, totalPages = 50, prefetchCount = 1, movingForward = true),
+        )
+        // Page 10 / 50 backward -> [9, 8]
+        assertEquals(
+            listOf(9, 8),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 10, totalPages = 50, prefetchCount = 2, movingForward = false),
+        )
+        // Last page 50 / 50 forward -> falls back to [49, 48]
+        assertEquals(
+            listOf(49, 48),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 50, totalPages = 50, prefetchCount = 2, movingForward = true),
+        )
+        // Single page -> empty
+        assertEquals(
+            emptyList<Int>(),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 1, totalPages = 1, prefetchCount = 2, movingForward = true),
+        )
+        // Disabled (0) -> empty
+        assertEquals(
+            emptyList<Int>(),
+            PagePrefetchPlanner.computeTargetPages(currentPage = 3, totalPages = 20, prefetchCount = 0, movingForward = true),
+        )
+    }
+
+    @Test
+    fun prefetchedForumAndThreadPagesServeFromCacheWithoutExtraNetworkCalls() = runBlocking {
+        val forumHtml = FixtureLoader.load("forum_f17_threads.html")
+        val threadHtml = FixtureLoader.load("thread_detail_rich.html")
+
+        // Prefetch forum pages 2 and 3
+        server.enqueue(MockResponse().setResponseCode(200).setBody(forumHtml))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(forumHtml))
+        repository.prefetchForumPages(forumId = 17L, pages = listOf(2, 3))
+        assertEquals(2, server.requestCount)
+        assertEquals("/f/17/page-2", server.takeRequest().path)
+        assertEquals("/f/17/page-3", server.takeRequest().path)
+
+        // Navigating to page 2 hits cache with zero new HTTP requests
+        val cachedForum = repository.getCachedForumThreads(forumId = 17L, page = 2)
+        assertTrue(cachedForum != null)
+        val fetchedForum = repository.getForumThreads(forumId = 17L, page = 2, forceRefresh = false)
+        assertEquals(cachedForum?.forumTitle, fetchedForum.forumTitle)
+        assertEquals(2, server.requestCount)
+
+        // Prefetch thread page 2, then read from cache and test forceRefresh invalidation
+        server.enqueue(MockResponse().setResponseCode(200).setBody(threadHtml))
+        repository.prefetchThreadPages(threadId = 987654L, pages = listOf(2))
+        assertEquals(3, server.requestCount)
+        assertEquals("/t/987654/page-2", server.takeRequest().path)
+
+        val cachedThread = repository.getThreadDetail(threadId = 987654L, page = 2, forceRefresh = false)
+        assertEquals(3, cachedThread.posts.size)
+        assertEquals(3, server.requestCount)
+
+        // forceRefresh bypasses cache and fetches fresh data
+        server.enqueue(MockResponse().setResponseCode(200).setBody(threadHtml))
+        repository.getThreadDetail(threadId = 987654L, page = 2, forceRefresh = true)
+        assertEquals(4, server.requestCount)
+    }
 }

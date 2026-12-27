@@ -237,6 +237,41 @@ fun SettingsScreen(
                 }
             }
 
+            // Page Prefetching (0 / 1 / 2 pages)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Tải trước trang (Prefetch)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(
+                            0 to "Tắt",
+                            1 to "1 trang",
+                            2 to "2 trang",
+                        ).forEach { (count, label) ->
+                            FilterChip(
+                                selected = state.appearance.prefetchPages == count,
+                                onClick = { viewModel.setPrefetchPages(count) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Tải ngầm sẵn 1–2 trang kế tiếp trong chuyên mục và thớt để vuốt sang trang tức thì.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             // DNS-over-HTTPS
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(

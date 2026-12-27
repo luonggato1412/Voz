@@ -100,6 +100,7 @@ class ForumViewModel @Inject constructor(
     )
 
     private var loadPageJob: kotlinx.coroutines.Job? = null
+    private var prefetchJob: kotlinx.coroutines.Job? = null
 
     init {
         loadPage(page = 1, refresh = false)
@@ -107,7 +108,37 @@ class ForumViewModel @Inject constructor(
 
     fun loadPage(page: Int, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
+        val previousPage = localState.value.pagination.currentPage
+        val movingForward = targetPage >= previousPage
+
         loadPageJob?.cancel()
+        prefetchJob?.cancel()
+
+        if (refresh) {
+            forumRepository.invalidateForumCache(forumId)
+        } else {
+            forumRepository.getCachedForumThreads(forumId = forumId, page = targetPage)?.let { cached ->
+                localState.update {
+                    it.copy(
+                        forumTitle = cached.forumTitle.ifBlank { it.forumTitle },
+                        subForums = cached.subForums,
+                        stickyThreads = cached.stickyThreads,
+                        normalThreads = cached.normalThreads,
+                        pagination = cached.pagination,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null,
+                    )
+                }
+                scheduleAdjacentPrefetch(
+                    currentPage = cached.pagination.currentPage,
+                    totalPages = cached.pagination.totalPages,
+                    movingForward = movingForward,
+                )
+                return
+            }
+        }
+
         loadPageJob = viewModelScope.launch {
             localState.update {
                 it.copy(
@@ -117,7 +148,11 @@ class ForumViewModel @Inject constructor(
                 )
             }
             try {
-                val result = forumRepository.getForumThreads(forumId = forumId, page = targetPage)
+                val result = forumRepository.getForumThreads(
+                    forumId = forumId,
+                    page = targetPage,
+                    forceRefresh = refresh,
+                )
                 localState.update {
                     it.copy(
                         forumTitle = result.forumTitle.ifBlank { it.forumTitle },
@@ -130,6 +165,11 @@ class ForumViewModel @Inject constructor(
                         error = null,
                     )
                 }
+                scheduleAdjacentPrefetch(
+                    currentPage = result.pagination.currentPage,
+                    totalPages = result.pagination.totalPages,
+                    movingForward = movingForward,
+                )
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -141,6 +181,26 @@ class ForumViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private fun scheduleAdjacentPrefetch(
+        currentPage: Int,
+        totalPages: Int,
+        movingForward: Boolean,
+    ) {
+        val prefetchCount = appearancePreferences.appearanceSettings.value.prefetchPages
+        val targets = com.vozreader.data.repository.PagePrefetchPlanner.computeTargetPages(
+            currentPage = currentPage,
+            totalPages = totalPages,
+            prefetchCount = prefetchCount,
+            movingForward = movingForward,
+        )
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch {
+            forumRepository.prefetchForumPages(forumId = forumId, pages = targets)
         }
     }
 
@@ -184,6 +244,7 @@ class ForumViewModel @Inject constructor(
                     title = title,
                     rawMessage = message,
                 )
+                forumRepository.invalidateForumCache(forumId)
                 localState.update {
                     it.copy(
                         isCreatingThread = false,

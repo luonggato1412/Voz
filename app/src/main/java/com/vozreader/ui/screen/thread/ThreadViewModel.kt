@@ -59,6 +59,7 @@ class ThreadViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val interactionRepository: InteractionRepository,
     private val userDataRepository: UserDataRepository,
+    private val appearancePreferences: com.vozreader.data.local.AppearancePreferencesRepository,
     emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
 
@@ -103,6 +104,7 @@ class ThreadViewModel @Inject constructor(
     )
 
     private var loadPageJob: kotlinx.coroutines.Job? = null
+    private var prefetchJob: kotlinx.coroutines.Job? = null
 
     init {
         loadPage(page = initialPage, unread = openUnread, refresh = false)
@@ -110,7 +112,50 @@ class ThreadViewModel @Inject constructor(
 
     fun loadPage(page: Int, unread: Boolean = false, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
+        val previousPage = localState.value.pagination.currentPage
+        val movingForward = unread || targetPage >= previousPage
+
         loadPageJob?.cancel()
+        prefetchJob?.cancel()
+
+        if (refresh) {
+            forumRepository.invalidateThreadCache(threadId)
+        } else if (!unread) {
+            forumRepository.getCachedThreadDetail(threadId = threadId, page = targetPage)?.let { cached ->
+                val resolvedTitle = cached.title.ifBlank { localState.value.title }
+                localState.update {
+                    it.copy(
+                        title = resolvedTitle,
+                        prefix = cached.prefix,
+                        forumTitle = cached.forumTitle,
+                        posts = cached.posts,
+                        pagination = cached.pagination,
+                        isLocked = cached.isLocked,
+                        isWatched = cached.isWatched,
+                        anchorPostId = cached.anchorPostId,
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = null,
+                    )
+                }
+                viewModelScope.launch {
+                    userDataRepository.recordThreadVisit(
+                        threadId = threadId,
+                        title = resolvedTitle,
+                        forumName = cached.forumTitle,
+                        lastPage = cached.pagination.currentPage,
+                        lastPostId = cached.anchorPostId ?: cached.posts.lastOrNull()?.id,
+                    )
+                }
+                scheduleAdjacentPrefetch(
+                    currentPage = cached.pagination.currentPage,
+                    totalPages = cached.pagination.totalPages,
+                    movingForward = movingForward,
+                )
+                return
+            }
+        }
+
         loadPageJob = viewModelScope.launch {
             localState.update {
                 it.copy(
@@ -124,6 +169,7 @@ class ThreadViewModel @Inject constructor(
                     threadId = threadId,
                     page = targetPage,
                     unread = unread,
+                    forceRefresh = refresh,
                 )
                 val resolvedTitle = detail.title.ifBlank { localState.value.title }
                 localState.update {
@@ -148,6 +194,11 @@ class ThreadViewModel @Inject constructor(
                     lastPage = detail.pagination.currentPage,
                     lastPostId = detail.anchorPostId ?: detail.posts.lastOrNull()?.id,
                 )
+                scheduleAdjacentPrefetch(
+                    currentPage = detail.pagination.currentPage,
+                    totalPages = detail.pagination.totalPages,
+                    movingForward = movingForward,
+                )
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -159,6 +210,26 @@ class ThreadViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    private fun scheduleAdjacentPrefetch(
+        currentPage: Int,
+        totalPages: Int,
+        movingForward: Boolean,
+    ) {
+        val prefetchCount = appearancePreferences.appearanceSettings.value.prefetchPages
+        val targets = com.vozreader.data.repository.PagePrefetchPlanner.computeTargetPages(
+            currentPage = currentPage,
+            totalPages = totalPages,
+            prefetchCount = prefetchCount,
+            movingForward = movingForward,
+        )
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch {
+            forumRepository.prefetchThreadPages(threadId = threadId, pages = targets)
         }
     }
 
@@ -318,6 +389,7 @@ class ThreadViewModel @Inject constructor(
                     reactionId = 1,
                     requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
                 )
+                forumRepository.invalidateThreadCache(threadId)
                 localState.update { state ->
                     val updatedPosts = state.posts.map { p ->
                         if (p.id == post.id) p.copy(isReacted = result.reacted) else p

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -54,7 +55,13 @@ data class AppearanceSettings(
     val fontScale: Float = FontScalePreset.NORMAL.scale,
     val defaultForumId: Long? = null,
     val defaultForumTitle: String? = null,
-)
+    val prefetchPages: Int = DEFAULT_PREFETCH_PAGES,
+) {
+    companion object {
+        const val DEFAULT_PREFETCH_PAGES = 2
+        const val MAX_PREFETCH_PAGES = 2
+    }
+}
 
 private val Context.appearancePreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "voz_appearance_preferences",
@@ -67,6 +74,7 @@ interface AppearancePreferencesRepository {
     suspend fun setFontScale(scale: Float)
     suspend fun setDefaultForum(forumId: Long, forumTitle: String)
     suspend fun clearDefaultForum()
+    suspend fun setPrefetchPages(count: Int)
 }
 
 @Singleton
@@ -91,11 +99,14 @@ class DataStoreAppearancePreferencesRepository @Inject constructor(
                 .coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
             val defaultForumId = prefs[KEY_DEFAULT_FORUM_ID]
             val defaultForumTitle = prefs[KEY_DEFAULT_FORUM_TITLE]
+            val prefetchPages = (prefs[KEY_PREFETCH_PAGES] ?: AppearanceSettings.DEFAULT_PREFETCH_PAGES)
+                .coerceIn(0, AppearanceSettings.MAX_PREFETCH_PAGES)
             AppearanceSettings(
                 themeMode = mode,
                 fontScale = scale,
                 defaultForumId = defaultForumId,
                 defaultForumTitle = defaultForumTitle,
+                prefetchPages = prefetchPages,
             )
         }
         .stateIn(
@@ -131,11 +142,19 @@ class DataStoreAppearancePreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setPrefetchPages(count: Int) {
+        val clamped = count.coerceIn(0, AppearanceSettings.MAX_PREFETCH_PAGES)
+        dataStore.edit { prefs ->
+            prefs[KEY_PREFETCH_PAGES] = clamped
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
         val KEY_DEFAULT_FORUM_ID = longPreferencesKey("default_forum_id")
         val KEY_DEFAULT_FORUM_TITLE = stringPreferencesKey("default_forum_title")
+        val KEY_PREFETCH_PAGES = intPreferencesKey("prefetch_pages")
         const val MIN_FONT_SCALE = 0.80f
         const val MAX_FONT_SCALE = 1.40f
     }

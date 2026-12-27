@@ -81,6 +81,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setPrefetchPages(count: Int) {
+        viewModelScope.launch {
+            appearancePreferences.setPrefetchPages(count)
+        }
+    }
+
     fun setDohEnabled(enabled: Boolean) {
         viewModelScope.launch {
             networkPreferences.setDohEnabled(enabled)
