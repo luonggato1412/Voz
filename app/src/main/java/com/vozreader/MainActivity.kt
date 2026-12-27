@@ -1,8 +1,10 @@
 package com.vozreader
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         captureDeepLink(intent)
 
         setContent {
@@ -67,6 +71,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavHost(
                         forumRepository = forumRepository,
+                        defaultForumId = appearance.defaultForumId,
+                        defaultForumTitle = appearance.defaultForumTitle,
                         pendingDeepLinkUrl = deepLinkUrl,
                         onDeepLinkConsumed = { pendingDeepLink.value = null },
                     )

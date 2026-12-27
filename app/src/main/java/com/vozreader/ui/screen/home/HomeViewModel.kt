@@ -2,6 +2,7 @@ package com.vozreader.ui.screen.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
 import com.vozreader.domain.model.ForumCategory
@@ -27,6 +28,7 @@ data class HomeUiState(
     val selectedTab: HomeTab = HomeTab.FORUMS,
     val visitor: Visitor = Visitor(),
     val categories: List<ForumCategory> = emptyList(),
+    val collapsedCategoryIds: Set<Long> = emptySet(),
     val isLoadingForums: Boolean = false,
     val isRefreshingForums: Boolean = false,
     val forumsError: String? = null,
@@ -35,12 +37,14 @@ data class HomeUiState(
     val isLoadingWhatsNew: Boolean = false,
     val isRefreshingWhatsNew: Boolean = false,
     val whatsNewError: String? = null,
+    val snackbarMessage: String? = null,
 )
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
-    authRepository: AuthRepository,
+    private val authRepository: AuthRepository,
+    private val appearancePreferences: AppearancePreferencesRepository,
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(HomeUiState(visitor = authRepository.visitor.value))
@@ -65,6 +69,16 @@ class HomeViewModel @Inject constructor(
         localState.update { it.copy(selectedTab = tab) }
         if (tab == HomeTab.WHATS_NEW && !hasLoadedWhatsNew && !localState.value.isLoadingWhatsNew) {
             loadWhatsNew(pageUrl = null, refresh = false)
+        }
+    }
+
+    fun toggleCategoryCollapsed(categoryId: Long) {
+        localState.update { state ->
+            val updated = state.collapsedCategoryIds.toMutableSet()
+            if (!updated.add(categoryId)) {
+                updated.remove(categoryId)
+            }
+            state.copy(collapsedCategoryIds = updated)
         }
     }
 
@@ -140,5 +154,23 @@ class HomeViewModel @Inject constructor(
             else -> null
         }
         loadWhatsNew(pageUrl = url, refresh = false)
+    }
+
+    fun setHomeAsDefault() {
+        viewModelScope.launch {
+            appearancePreferences.clearDefaultForum()
+            localState.update { it.copy(snackbarMessage = "Đã đặt Trang chủ làm màn hình mặc định") }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            authRepository.logout()
+            localState.update { it.copy(snackbarMessage = "Đã đăng xuất tài khoản") }
+        }
+    }
+
+    fun consumeSnackbar() {
+        localState.update { it.copy(snackbarMessage = null) }
     }
 }

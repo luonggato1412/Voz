@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
@@ -28,14 +26,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.vozreader.domain.model.ThreadItem
+import com.vozreader.ui.theme.LocalVozColors
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Full-width, high-density VOZ thread item matching vozFApp NEXT:
+ * - Line 1: Colored `[Prefix]` inline with thread title (sticky titles highlighted in red).
+ * - Line 2: `author | lastPostTime by lastPostAuthor`.
+ * - Bottom-right: optional Lock icon, comment count (`💬`), and view count (`👁`).
+ */
 @Composable
 fun ThreadItemRow(
     thread: ThreadItem,
@@ -43,73 +51,79 @@ fun ThreadItemRow(
     modifier: Modifier = Modifier,
     onForumClick: ((Long, String) -> Unit)? = null,
 ) {
+    val vozColors = LocalVozColors.current
+    val titleColor = if (thread.isSticky) vozColors.stickyTitleText else vozColors.forumTitleText
+
+    val annotatedTitle = buildAnnotatedString {
+        if (!thread.prefix.isNullOrBlank()) {
+            withStyle(
+                SpanStyle(
+                    color = vozColors.prefixAccent,
+                    fontWeight = if (thread.isUnread || thread.isSticky) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+            ) {
+                append("[${thread.prefix}] ")
+            }
+        }
+        withStyle(
+            SpanStyle(
+                color = titleColor,
+                fontWeight = if (thread.isUnread) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        ) {
+            append(thread.title)
+        }
+    }
+
+    val metaLine = buildString {
+        append(thread.authorName)
+        val timePart = thread.lastPostTime ?: thread.createdAt
+        if (!timePart.isNullOrBlank()) {
+            append(" | ").append(timePart)
+        }
+        if (!thread.lastPostAuthor.isNullOrBlank()) {
+            append(" by ").append(thread.lastPostAuthor)
+        }
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        color = if (thread.isSticky) {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            UserAvatar(
-                username = thread.authorName,
-                avatarUrl = thread.authorAvatarUrl,
-                sizeDp = 38,
+            Text(
+                text = annotatedTitle,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = metaLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = vozColors.metaText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                FlowRow(
+                // Left side: forum tag (on What's New) or page count badge
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    if (thread.isSticky) {
-                        StatusIconChip(
-                            icon = Icons.Filled.PushPin,
-                            contentDescription = "Ghim",
-                            tint = MaterialTheme.colorScheme.tertiary,
-                        )
-                    }
-                    if (thread.isLocked) {
-                        StatusIconChip(
-                            icon = Icons.Filled.Lock,
-                            contentDescription = "Đã khóa",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (thread.isWatched) {
-                        StatusIconChip(
-                            icon = Icons.Filled.Visibility,
-                            contentDescription = "Đang theo dõi",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (thread.isStarred) {
-                        StatusIconChip(
-                            icon = Icons.Filled.Star,
-                            contentDescription = "Nổi bật",
-                            tint = MaterialTheme.colorScheme.tertiary,
-                        )
-                    }
-                    thread.prefix?.let { prefix ->
-                        BadgePill(
-                            text = prefix,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
                     if (thread.forumId != null && !thread.forumName.isNullOrBlank()) {
                         BadgePill(
                             text = thread.forumName,
@@ -122,79 +136,71 @@ fun ThreadItemRow(
                             },
                         )
                     }
-                }
-
-                Text(
-                    text = thread.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (thread.isUnread) FontWeight.Bold else FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val authorMeta = buildString {
-                        append(thread.authorName)
-                        thread.createdAt?.let { append(" • ").append(it) }
-                    }
-                    Text(
-                        text = authorMeta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
                     if (thread.lastPage > 1) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        BadgePill(
+                        Text(
                             text = "${thread.lastPage} tr.",
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = vozColors.metaText,
+                        )
+                    }
+                    if (thread.isStarred) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = "Nổi bật",
+                            tint = vozColors.prefixAccent,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
 
+                // Right side: Lock + Comment count + View count
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val statsText = buildString {
-                        thread.replyCountText?.let { append("Trả lời: ").append(it) }
-                        thread.viewCountText?.let {
-                            if (isNotEmpty()) append(" • ")
-                            append("Xem: ").append(it)
-                        }
-                    }
-                    if (statsText.isNotEmpty()) {
-                        Text(
-                            text = statsText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (thread.isLocked) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = "Đã khóa",
+                            tint = vozColors.metaText,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
-
-                    val latestText = buildString {
-                        thread.lastPostTime?.let { append(it) }
-                        thread.lastPostAuthor?.let {
-                            if (isNotEmpty()) append(" • ")
-                            append(it)
+                    thread.replyCountText?.takeIf { it.isNotBlank() }?.let { replies ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ChatBubble,
+                                contentDescription = "Trả lời",
+                                tint = vozColors.metaText,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = replies,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vozColors.metaText,
+                            )
                         }
                     }
-                    if (latestText.isNotEmpty()) {
-                        Text(
-                            text = latestText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    thread.viewCountText?.takeIf { it.isNotBlank() }?.let { views ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Visibility,
+                                contentDescription = "Lượt xem",
+                                tint = vozColors.metaText,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = views,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = vozColors.metaText,
+                            )
+                        }
                     }
                 }
             }
@@ -239,8 +245,8 @@ fun UserAvatar(
 @Composable
 fun BadgePill(
     text: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
+    containerColor: Color,
+    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -258,18 +264,4 @@ fun BadgePill(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@Composable
-private fun StatusIconChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: androidx.compose.ui.graphics.Color,
-) {
-    Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = tint,
-        modifier = Modifier.size(16.dp),
-    )
 }

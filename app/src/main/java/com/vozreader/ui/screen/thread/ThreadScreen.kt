@@ -62,8 +62,10 @@ import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
 import com.vozreader.ui.components.LocalPauseAnimatedImages
-import com.vozreader.ui.components.PaginationBar
+import com.vozreader.ui.components.NavyPaginationStrip
 import com.vozreader.ui.components.PostCard
+import com.vozreader.ui.theme.LocalVozColors
+import androidx.compose.material3.TopAppBarDefaults
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +76,7 @@ fun ThreadScreen(
     viewModel: ThreadViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vozColors = LocalVozColors.current
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showEmoticons by remember { mutableStateOf(false) }
@@ -101,90 +104,94 @@ fun ThreadScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
-                    }
-                },
-                title = {
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (state.isLocked) {
-                                Icon(
-                                    imageVector = Icons.Filled.Lock,
-                                    contentDescription = "Thớt đã khóa",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = vozColors.headerBg,
+                        titleContentColor = vozColors.onHeader,
+                        navigationIconContentColor = vozColors.onHeader,
+                        actionIconContentColor = vozColors.onHeader,
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
+                        }
+                    },
+                    title = {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (state.isLocked) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = "Thớt đã khóa",
+                                        tint = vozColors.onHeader,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                Text(
+                                    text = buildString {
+                                        state.prefix?.let { append("[").append(it).append("] ") }
+                                        append(state.title)
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(
-                                text = buildString {
-                                    state.prefix?.let { append("[").append(it).append("] ") }
-                                    append(state.title)
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        val sub = buildString {
-                            state.forumTitle?.let { append(it) }
-                            if (state.pagination.totalPages > 0) {
-                                if (isNotEmpty()) append(" • ")
-                                append("Trang ${state.pagination.currentPage}/${state.pagination.totalPages}")
+                            val sub = buildString {
+                                state.forumTitle?.let { append(it) }
+                                if (state.onlyOpFilter) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("Chỉ OP")
+                                }
                             }
-                            if (state.onlyOpFilter) {
-                                append(" • Chỉ OP")
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    text = sub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = vozColors.onHeader.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
-                        if (sub.isNotEmpty()) {
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.onlyOpFilter) {
-                                    MaterialTheme.colorScheme.primary
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::toggleOpFilter) {
+                            Icon(
+                                imageVector = Icons.Filled.FilterAlt,
+                                contentDescription = "Chỉ xem bài chủ thớt (OP)",
+                                tint = if (state.onlyOpFilter) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    vozColors.onHeader
                                 },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = viewModel::toggleOpFilter) {
-                        Icon(
-                            imageVector = Icons.Filled.FilterAlt,
-                            contentDescription = "Chỉ xem bài chủ thớt (OP)",
-                            tint = if (state.onlyOpFilter) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                    IconButton(onClick = viewModel::toggleBookmark) {
-                        Icon(
-                            imageVector = if (state.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                            contentDescription = "Lưu Bookmark",
-                            tint = if (state.isBookmarked) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Làm mới")
-                    }
-                },
-            )
+                        IconButton(onClick = viewModel::toggleBookmark) {
+                            Icon(
+                                imageVector = if (state.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = "Lưu Bookmark",
+                                tint = vozColors.onHeader,
+                            )
+                        }
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Làm mới")
+                        }
+                    },
+                )
+
+                if (state.posts.isNotEmpty()) {
+                    NavyPaginationStrip(
+                        pagination = state.pagination,
+                        onSelectPage = { page -> viewModel.loadPage(page = page, unread = false) },
+                    )
+                }
+            }
         },
         bottomBar = {
             Column(
@@ -280,14 +287,7 @@ fun ThreadScreen(
                     }
                 }
 
-                if (state.posts.isNotEmpty()) {
-                    PaginationBar(
-                        pagination = state.pagination,
-                        onSelectPage = { page -> viewModel.loadPage(page = page, unread = false) },
-                    )
-                } else {
-                    Spacer(modifier = Modifier.navigationBarsPadding())
-                }
+                Spacer(modifier = Modifier.navigationBarsPadding())
             }
         },
     ) { innerPadding ->

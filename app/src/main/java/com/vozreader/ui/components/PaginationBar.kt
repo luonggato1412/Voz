@@ -1,11 +1,13 @@
 package com.vozreader.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LastPage
@@ -29,9 +31,119 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.vozreader.domain.model.Pagination
+import com.vozreader.ui.theme.LocalVozColors
+
+/**
+ * Compact VOZ Navy pagination strip attached directly beneath the TopAppBar (`|<  <  [ 1 / 1747 ]  >  >|`),
+ * matching the classic vozFApp NEXT two-tier header layout.
+ */
+@Composable
+fun NavyPaginationStrip(
+    pagination: Pagination,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    allowDirectJump: Boolean = true,
+) {
+    val vozColors = LocalVozColors.current
+    var showJumpDialog by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = vozColors.headerBg,
+        contentColor = vozColors.onHeader,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            IconButton(
+                onClick = { onSelectPage(1) },
+                enabled = allowDirectJump && pagination.currentPage > 1,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.FirstPage,
+                    contentDescription = "Trang đầu",
+                    tint = vozColors.onHeader.copy(
+                        alpha = if (allowDirectJump && pagination.currentPage > 1) 1f else 0.35f,
+                    ),
+                )
+            }
+
+            IconButton(
+                onClick = { onSelectPage((pagination.currentPage - 1).coerceAtLeast(1)) },
+                enabled = pagination.hasPrev,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
+                    contentDescription = "Trang trước",
+                    tint = vozColors.onHeader.copy(alpha = if (pagination.hasPrev) 1f else 0.35f),
+                )
+            }
+
+            Surface(
+                color = vozColors.headerDarkPill,
+                contentColor = vozColors.onHeader,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(enabled = allowDirectJump && pagination.totalPages > 1) {
+                        showJumpDialog = true
+                    },
+            ) {
+                Text(
+                    text = "${pagination.currentPage} / ${pagination.totalPages}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+                )
+            }
+
+            IconButton(
+                onClick = { onSelectPage((pagination.currentPage + 1).coerceAtMost(pagination.totalPages)) },
+                enabled = pagination.hasNext,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.NavigateNext,
+                    contentDescription = "Trang sau",
+                    tint = vozColors.onHeader.copy(alpha = if (pagination.hasNext) 1f else 0.35f),
+                )
+            }
+
+            IconButton(
+                onClick = { onSelectPage(pagination.totalPages) },
+                enabled = allowDirectJump && pagination.currentPage < pagination.totalPages,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.LastPage,
+                    contentDescription = "Trang cuối",
+                    tint = vozColors.onHeader.copy(
+                        alpha = if (allowDirectJump && pagination.currentPage < pagination.totalPages) 1f else 0.35f,
+                    ),
+                )
+            }
+        }
+    }
+
+    if (showJumpDialog) {
+        PageJumpDialog(
+            currentPage = pagination.currentPage,
+            totalPages = pagination.totalPages,
+            onDismiss = { showJumpDialog = false },
+            onConfirm = { page ->
+                showJumpDialog = false
+                onSelectPage(page)
+            },
+        )
+    }
+}
 
 @Composable
 fun PaginationBar(
@@ -114,7 +226,7 @@ fun PaginationBar(
 }
 
 @Composable
-private fun PageJumpDialog(
+fun PageJumpDialog(
     currentPage: Int,
     totalPages: Int,
     onDismiss: () -> Unit,

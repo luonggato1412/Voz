@@ -3,7 +3,11 @@ package com.vozreader.ui.navigation
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -30,7 +34,7 @@ object VozRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val IGNORE_LIST = "ignore_list"
-    const val LIBRARY = "library"
+    const val LIBRARY = "library?tab={tab}"
     const val SEARCH = "search"
     const val AUTH = "auth"
     const val ALERTS = "alerts"
@@ -39,6 +43,8 @@ object VozRoutes {
     const val FORUM = "forum/{forumId}?title={title}"
     const val THREAD = "thread/{threadId}?page={page}&unread={unread}&title={title}"
     const val GALLERY = "gallery?url={url}&title={title}"
+
+    fun library(initialTab: Int = 0): String = "library?tab=$initialTab"
 
     fun forum(forumId: Long, title: String = ""): String =
         "forum/$forumId?title=${Uri.encode(title)}"
@@ -60,12 +66,15 @@ object VozRoutes {
 @Composable
 fun AppNavHost(
     forumRepository: ForumRepository,
+    defaultForumId: Long? = null,
+    defaultForumTitle: String? = null,
     pendingDeepLinkUrl: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    var appliedDefaultForum by rememberSaveable { mutableStateOf(false) }
 
     fun navigateByDeepLinkTarget(target: DeepLinkTarget) {
         when (target) {
@@ -116,10 +125,19 @@ fun AppNavHost(
         }
     }
 
+    // Automatically jump into the user's chosen default forum once on startup
+    LaunchedEffect(defaultForumId, pendingDeepLinkUrl) {
+        if (!appliedDefaultForum && defaultForumId != null && pendingDeepLinkUrl.isNullOrBlank()) {
+            appliedDefaultForum = true
+            navController.navigate(VozRoutes.forum(defaultForumId, defaultForumTitle.orEmpty()))
+        }
+    }
+
     LaunchedEffect(pendingDeepLinkUrl) {
         val url = pendingDeepLinkUrl ?: return@LaunchedEffect
         val target = DeepLinkHandler.parse(url)
         if (target != null) {
+            appliedDefaultForum = true
             navigateByDeepLinkTarget(target)
         }
         onDeepLinkConsumed()
@@ -137,11 +155,12 @@ fun AppNavHost(
                 onOpenThread = { threadId, title, unread ->
                     navController.navigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
                 },
+                onOpenUrl = ::openUrlOrInApp,
                 onOpenSearch = {
                     navController.navigate(VozRoutes.SEARCH)
                 },
-                onOpenLibrary = {
-                    navController.navigate(VozRoutes.LIBRARY)
+                onOpenLibrary = { tab ->
+                    navController.navigate(VozRoutes.library(tab))
                 },
                 onOpenAuth = {
                     navController.navigate(VozRoutes.AUTH)
@@ -155,6 +174,9 @@ fun AppNavHost(
                 onOpenSettings = {
                     navController.navigate(VozRoutes.SETTINGS)
                 },
+                onOpenIgnoreList = {
+                    navController.navigate(VozRoutes.IGNORE_LIST)
+                },
             )
         }
 
@@ -165,8 +187,18 @@ fun AppNavHost(
             )
         }
 
-        composable(VozRoutes.LIBRARY) {
+        composable(
+            route = VozRoutes.LIBRARY,
+            arguments = listOf(
+                navArgument("tab") {
+                    type = NavType.IntType
+                    defaultValue = 0
+                },
+            ),
+        ) { backStackEntry ->
+            val tab = backStackEntry.arguments?.getInt("tab") ?: 0
             LibraryScreen(
+                initialTab = tab,
                 onBack = { navController.popBackStack() },
                 onOpenThreadAtPage = { threadId, page, title ->
                     navController.navigate(VozRoutes.thread(threadId = threadId, page = page, title = title))
@@ -293,7 +325,7 @@ fun AppNavHost(
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onOpenIgnoreList = { navController.navigate(VozRoutes.IGNORE_LIST) },
-                onOpenLibrary = { navController.navigate(VozRoutes.LIBRARY) },
+                onOpenLibrary = { navController.navigate(VozRoutes.library(0)) },
             )
         }
     }

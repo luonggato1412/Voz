@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -51,6 +52,8 @@ enum class FontScalePreset(
 data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val fontScale: Float = FontScalePreset.NORMAL.scale,
+    val defaultForumId: Long? = null,
+    val defaultForumTitle: String? = null,
 )
 
 private val Context.appearancePreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -62,6 +65,8 @@ interface AppearancePreferencesRepository {
     val appearanceSettings: StateFlow<AppearanceSettings>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setFontScale(scale: Float)
+    suspend fun setDefaultForum(forumId: Long, forumTitle: String)
+    suspend fun clearDefaultForum()
 }
 
 @Singleton
@@ -84,7 +89,14 @@ class DataStoreAppearancePreferencesRepository @Inject constructor(
             val mode = ThemeMode.fromKey(prefs[KEY_THEME_MODE])
             val scale = (prefs[KEY_FONT_SCALE] ?: FontScalePreset.NORMAL.scale)
                 .coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
-            AppearanceSettings(themeMode = mode, fontScale = scale)
+            val defaultForumId = prefs[KEY_DEFAULT_FORUM_ID]
+            val defaultForumTitle = prefs[KEY_DEFAULT_FORUM_TITLE]
+            AppearanceSettings(
+                themeMode = mode,
+                fontScale = scale,
+                defaultForumId = defaultForumId,
+                defaultForumTitle = defaultForumTitle,
+            )
         }
         .stateIn(
             scope = scope,
@@ -105,9 +117,25 @@ class DataStoreAppearancePreferencesRepository @Inject constructor(
         }
     }
 
+    override suspend fun setDefaultForum(forumId: Long, forumTitle: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_FORUM_ID] = forumId
+            prefs[KEY_DEFAULT_FORUM_TITLE] = forumTitle
+        }
+    }
+
+    override suspend fun clearDefaultForum() {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_DEFAULT_FORUM_ID)
+            prefs.remove(KEY_DEFAULT_FORUM_TITLE)
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_FONT_SCALE = floatPreferencesKey("font_scale")
+        val KEY_DEFAULT_FORUM_ID = longPreferencesKey("default_forum_id")
+        val KEY_DEFAULT_FORUM_TITLE = stringPreferencesKey("default_forum_title")
         const val MIN_FONT_SCALE = 0.80f
         const val MAX_FONT_SCALE = 1.40f
     }

@@ -3,6 +3,7 @@ package com.vozreader.ui.screen.forum
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.local.EmoticonCatalog
 import com.vozreader.data.local.EmoticonItem
 import com.vozreader.data.repository.AuthRepository
@@ -24,12 +25,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+enum class ForumThreadFilter(val label: String) {
+    ALL("Tất cả thớt"),
+    UNREAD_ONLY("Chỉ chưa đọc"),
+    HIDE_LOCKED("Ẩn thớt đã khóa"),
+}
+
 data class ForumUiState(
     val forumId: Long = 0L,
     val forumTitle: String = "",
     val subForums: List<ForumNode> = emptyList(),
     val stickyThreads: List<ThreadItem> = emptyList(),
     val normalThreads: List<ThreadItem> = emptyList(),
+    val isStickyCollapsed: Boolean = false,
+    val threadFilter: ForumThreadFilter = ForumThreadFilter.ALL,
     val pagination: Pagination = Pagination(),
     val visitor: Visitor = Visitor(),
     val isCreatingThread: Boolean = false,
@@ -48,6 +57,7 @@ class ForumViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
     private val authRepository: AuthRepository,
     private val interactionRepository: InteractionRepository,
+    private val appearancePreferences: AppearancePreferencesRepository,
     userDataRepository: UserDataRepository,
     emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
@@ -70,9 +80,18 @@ class ForumViewModel @Inject constructor(
         authRepository.visitor,
         userDataRepository.ignoreRules,
     ) { state, visitor, ignoreRules ->
+        val filteredNormal = state.normalThreads
+            .filterNot { IgnoreFilter.shouldHideThread(it, ignoreRules) }
+            .filter { thread ->
+                when (state.threadFilter) {
+                    ForumThreadFilter.ALL -> true
+                    ForumThreadFilter.UNREAD_ONLY -> thread.isUnread
+                    ForumThreadFilter.HIDE_LOCKED -> !thread.isLocked
+                }
+            }
         state.copy(
             visitor = visitor,
-            normalThreads = state.normalThreads.filterNot { IgnoreFilter.shouldHideThread(it, ignoreRules) },
+            normalThreads = filteredNormal,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -122,6 +141,24 @@ class ForumViewModel @Inject constructor(
 
     fun refresh() {
         loadPage(page = localState.value.pagination.currentPage, refresh = true)
+    }
+
+    fun toggleStickyCollapsed() {
+        localState.update { it.copy(isStickyCollapsed = !it.isStickyCollapsed) }
+    }
+
+    fun setThreadFilter(filter: ForumThreadFilter) {
+        localState.update { it.copy(threadFilter = filter) }
+    }
+
+    fun setAsDefaultForum() {
+        viewModelScope.launch {
+            val title = localState.value.forumTitle
+            appearancePreferences.setDefaultForum(forumId = forumId, forumTitle = title)
+            localState.update {
+                it.copy(snackbarMessage = "Đã đặt \"$title\" làm chuyên mục mặc định khi mở app")
+            }
+        }
     }
 
     fun openCreateThreadDialog() {

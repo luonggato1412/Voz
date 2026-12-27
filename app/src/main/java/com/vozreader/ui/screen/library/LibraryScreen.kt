@@ -26,6 +26,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,20 +41,29 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vozreader.ui.components.BadgePill
 import com.vozreader.ui.components.EmptyView
+import com.vozreader.ui.theme.LocalVozColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
+    initialTab: Int = 0,
     onBack: () -> Unit,
     onOpenThreadAtPage: (threadId: Long, page: Int, title: String) -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    val vozColors = LocalVozColors.current
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
 
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = vozColors.headerBg,
+                    titleContentColor = vozColors.onHeader,
+                    navigationIconContentColor = vozColors.onHeader,
+                    actionIconContentColor = vozColors.onHeader,
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -63,7 +73,7 @@ fun LibraryScreen(
                 actions = {
                     if (selectedTab == 1 && state.history.isNotEmpty()) {
                         TextButton(onClick = viewModel::clearAllHistory) {
-                            Text("Xóa lịch sử")
+                            Text("Xóa lịch sử", color = vozColors.onHeader)
                         }
                     }
                 },
