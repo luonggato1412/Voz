@@ -1,0 +1,96 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Optional tag name to publish a release (e.g. v0.1.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests and build Release APK
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Prepare APK and SHA-256 checksum
+        id: prepare
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            VERSION="${INPUT_TAG}"
+          else
+            VERSION="build-${GITHUB_RUN_NUMBER}"
+          fi
+          APK_NAME="VozReader-${VERSION}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "${APK_NAME}"
+          SHA256=$(sha256sum "${APK_NAME}" | awk '{print $1}')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.prepare.outputs.apk_name }}
+          path: ${{ steps.prepare.outputs.apk_name }}
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag_name != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.prepare.outputs.version }}
+          APK_NAME: ${{ steps.prepare.outputs.apk_name }}
+          SHA256: ${{ steps.prepare.outputs.sha256 }}
+        run: |
+          NOTES=$(cat <<EOF
+          Bản phát hành **VozReader ${TAG}** (Android 10+ / API 29+, targetSdk 35, đã tối ưu R8/ProGuard).
+
+          ### Tính năng chính
+          - Đọc diễn đàn voz.vn (Chuyên mục, Bài mới, Thớt ghim/thường, BBCode đầy đủ: quote lồng nhau, spoiler, code block, ảnh, tự bung album Imgur, YouTube, video).
+          - Vượt Cloudflare qua WebView nội bộ đồng bộ User-Agent & Cookie mã hóa Android Keystore, hỗ trợ DNS-over-HTTPS (Cloudflare 1.1.1.1 / Google 8.8.8.8).
+          - Material 3 Theme (Light / Dark / AMOLED Black) & tùy chỉnh cỡ chữ.
+          - Đăng nhập & 2FA qua WebView, trả lời nhanh, Quote / Multi-quote, EmoticonPicker, thả reaction, tạo thớt, sửa/xóa bài, Thông báo & Hộp thư.
+          - Chỉ xem bài chủ thớt (OP), Bookmark & Lịch sử 30 ngày (Room DB), Tìm kiếm, Danh sách chặn (Ignore List), Deep Link voz.vn, xem ảnh toàn màn hình zoom & lưu về máy.
+
+          ### Checksum
+          - \`${APK_NAME}\`
+          - SHA-256: \`${SHA256}\`
+          EOF
+          )
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK_NAME}" --clobber
+          else
+            gh release create "${TAG}" "${APK_NAME}" \
+              --title "VozReader ${TAG}" \
+              --notes "${NOTES}"
+          fi
