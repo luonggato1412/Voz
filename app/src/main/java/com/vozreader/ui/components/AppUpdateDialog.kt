@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.vozreader.data.repository.AppUpdatePhase
 import com.vozreader.data.repository.AppUpdateUiState
 import com.vozreader.data.repository.GitHubAppUpdateRepository
@@ -51,12 +55,23 @@ fun AppUpdateDialog(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var waitingForInstallPermission by remember(state.downloadedApkPath) { mutableStateOf(false) }
+    var signatureMismatch by remember(state.downloadedApkPath) { mutableStateOf(false) }
     var installError by remember(state.downloadedApkPath) { mutableStateOf<String?>(null) }
 
     fun triggerInstall() {
         val path = state.downloadedApkPath ?: return
         val file = File(path)
+        if (!file.exists()) {
+            installError = "Không tìm thấy tệp APK đã tải. Vui lòng kiểm tra và tải lại."
+            return
+        }
+        signatureMismatch = ApkInstaller.hasSignatureMismatch(context, file)
+        if (signatureMismatch) {
+            waitingForInstallPermission = false
+            return
+        }
         try {
             val launched = ApkInstaller.installApkOrRequestPermission(context, file)
             waitingForInstallPermission = !launched
@@ -69,6 +84,22 @@ fun AppUpdateDialog(
     LaunchedEffect(state.phase, state.downloadedApkPath) {
         if (state.phase == AppUpdatePhase.READY_TO_INSTALL && !state.downloadedApkPath.isNullOrBlank()) {
             triggerInstall()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, waitingForInstallPermission, state.downloadedApkPath) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                waitingForInstallPermission &&
+                ApkInstaller.canRequestPackageInstalls(context)
+            ) {
+                waitingForInstallPermission = false
+                triggerInstall()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -231,9 +262,15 @@ fun AppUpdateDialog(
                             text = "Đã tải xong ${info?.apkFileName ?: "tệp cập nhật"}.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        if (waitingForInstallPermission) {
+                        if (signatureMismatch) {
                             Text(
-                                text = "Hãy bật quyền \"Cho phép từ nguồn này\" cho VozReader trong Cài đặt Android, sau đó quay lại bấm \"Cài đặt ngay\".",
+                                text = "Bản đang cài trên máy dùng chữ ký cũ khác với bản phát hành chính thức. Vui lòng bấm \"Tải APK về máy\", gỡ bản cũ rồi cài bản mới (từ các bản sau sẽ cập nhật đè trực tiếp).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (waitingForInstallPermission) {
+                            Text(
+                                text = "Hãy bật quyền \"Cho phép từ nguồn này\" cho VozReader trong Cài đặt Android, ứng dụng sẽ tự mở trình cài đặt khi bạn quay lại.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -273,8 +310,15 @@ fun AppUpdateDialog(
                 }
 
                 AppUpdatePhase.READY_TO_INSTALL -> {
-                    Button(onClick = ::triggerInstall) {
-                        Text("Cài đặt ngay")
+                    if (signatureMismatch) {
+                        val directApkUrl = state.updateInfo?.apkDownloadUrl ?: releasePageUrl
+                        Button(onClick = { openExternalUrl(directApkUrl) }) {
+                            Text("Tải APK về máy")
+                        }
+                    } else {
+                        Button(onClick = ::triggerInstall) {
+                            Text("Cài đặt ngay")
+                        }
                     }
                 }
 
