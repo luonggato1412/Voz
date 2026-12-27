@@ -221,4 +221,22 @@ object NetworkModule {
     ): ImgurAlbumRepository = DefaultImgurAlbumRepository(
         okHttpClient = okHttpClient,
     )
+
+    @Provides
+    @Singleton
+    fun provideAppUpdateRepository(
+        dns: Dns,
+    ): com.vozreader.data.repository.AppUpdateRepository {
+        val updateClient = OkHttpClient.Builder()
+            .dns(dns)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        return com.vozreader.data.repository.GitHubAppUpdateRepository(
+            okHttpClient = updateClient,
+        )
+    }
 }

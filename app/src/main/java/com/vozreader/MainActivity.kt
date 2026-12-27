@@ -15,8 +15,11 @@ import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.network.CloudflareChallengeCoordinator
 import com.vozreader.data.network.CookieSyncManager
 import com.vozreader.data.network.UserAgentProvider
+import com.vozreader.data.repository.AppUpdateManager
+import com.vozreader.data.repository.AppUpdatePhase
 import com.vozreader.data.repository.ForumRepository
 import com.vozreader.data.repository.ImgurAlbumRepository
+import com.vozreader.ui.components.AppUpdateDialog
 import com.vozreader.ui.components.CloudflareWebViewDialog
 import com.vozreader.ui.components.LocalImgurAlbumRepository
 import com.vozreader.ui.navigation.AppNavHost
@@ -47,6 +50,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var imgurAlbumRepository: ImgurAlbumRepository
 
+    @Inject
+    lateinit var appUpdateManager: AppUpdateManager
+
     private val pendingDeepLink = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +65,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance by appearancePreferences.appearanceSettings.collectAsStateWithLifecycle()
             val activeChallenge by challengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
+            val updateState by appUpdateManager.state.collectAsStateWithLifecycle()
             val deepLinkUrl by pendingDeepLink.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
@@ -75,6 +82,19 @@ class MainActivity : ComponentActivity() {
                         defaultForumTitle = appearance.defaultForumTitle,
                         pendingDeepLinkUrl = deepLinkUrl,
                         onDeepLinkConsumed = { pendingDeepLink.value = null },
+                        onCheckUpdate = { appUpdateManager.checkForUpdate(showDialog = true) },
+                        hasUpdateAvailable = updateState.phase == AppUpdatePhase.UPDATE_AVAILABLE ||
+                            updateState.phase == AppUpdatePhase.READY_TO_INSTALL,
+                    )
+                }
+
+                if (updateState.dialogVisible) {
+                    AppUpdateDialog(
+                        state = updateState,
+                        onRetryCheck = { appUpdateManager.checkForUpdate(showDialog = true) },
+                        onStartDownload = { cacheDir -> appUpdateManager.startDownload(cacheDir) },
+                        onCancelDownload = { appUpdateManager.cancelDownload() },
+                        onDismiss = { appUpdateManager.dismissDialog() },
                     )
                 }
 

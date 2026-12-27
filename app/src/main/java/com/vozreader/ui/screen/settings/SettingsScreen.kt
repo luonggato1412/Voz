@@ -5,14 +5,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -23,10 +29,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -34,6 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vozreader.data.local.DohProvider
 import com.vozreader.data.local.FontScalePreset
 import com.vozreader.data.local.ThemeMode
+import com.vozreader.data.repository.AppUpdatePhase
+import com.vozreader.data.repository.GitHubAppUpdateRepository
+import com.vozreader.ui.theme.LocalVozColors
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -45,10 +56,18 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vozColors = LocalVozColors.current
+    val uriHandler = LocalUriHandler.current
 
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = vozColors.headerBg,
+                    titleContentColor = vozColors.onHeader,
+                    navigationIconContentColor = vozColors.onHeader,
+                    actionIconContentColor = vozColors.onHeader,
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
@@ -66,6 +85,101 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // App Update Section
+            Card(modifier = Modifier.fillMaxWidth()) {
+                val update = state.updateState
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Phiên bản & Cập nhật",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Phiên bản hiện tại: v${update.currentVersion}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    val statusText = when (update.phase) {
+                        AppUpdatePhase.CHECKING -> "Đang kiểm tra bản phát hành mới trên GitHub..."
+                        AppUpdatePhase.UP_TO_DATE -> "Bạn đang dùng phiên bản mới nhất."
+                        AppUpdatePhase.UPDATE_AVAILABLE -> "Có bản cập nhật mới: v${update.updateInfo?.latestVersion.orEmpty()}"
+                        AppUpdatePhase.DOWNLOADING -> {
+                            val pct = update.downloadProgress?.let { "${(it * 100).toInt()}%" } ?: "..."
+                            "Đang tải bản cập nhật ($pct)..."
+                        }
+                        AppUpdatePhase.READY_TO_INSTALL -> "Đã tải xong bản cập nhật, bấm để cài đặt."
+                        AppUpdatePhase.ERROR -> update.errorMessage ?: "Không thể kiểm tra cập nhật."
+                        AppUpdatePhase.IDLE -> "Kiểm tra và tải trực tiếp APK mới nhất từ GitHub Releases."
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (update.phase) {
+                            AppUpdatePhase.UPDATE_AVAILABLE, AppUpdatePhase.READY_TO_INSTALL ->
+                                MaterialTheme.colorScheme.primary
+                            AppUpdatePhase.ERROR -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                if (update.phase == AppUpdatePhase.DOWNLOADING ||
+                                    update.phase == AppUpdatePhase.READY_TO_INSTALL
+                                ) {
+                                    viewModel.openUpdateDialog()
+                                } else {
+                                    viewModel.checkForUpdate()
+                                }
+                            },
+                            enabled = update.phase != AppUpdatePhase.CHECKING,
+                        ) {
+                            if (update.phase == AppUpdatePhase.CHECKING) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = when (update.phase) {
+                                    AppUpdatePhase.UPDATE_AVAILABLE -> "Cập nhật ngay"
+                                    AppUpdatePhase.DOWNLOADING -> "Xem tiến trình"
+                                    AppUpdatePhase.READY_TO_INSTALL -> "Cài đặt ngay"
+                                    else -> "Kiểm tra cập nhật"
+                                },
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    uriHandler.openUri(
+                                        update.updateInfo?.releasePageUrl
+                                            ?: GitHubAppUpdateRepository.DEFAULT_RELEASES_PAGE_URL,
+                                    )
+                                } catch (_: Exception) {
+                                    // Ignore when no browser is available.
+                                }
+                            },
+                        ) {
+                            Text("GitHub Releases")
+                        }
+                    }
+                }
+            }
+
             // Theme Selection
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(

@@ -80,6 +80,7 @@ jobs:
           - Material 3 Theme (Light / Dark / AMOLED Black) & tùy chỉnh cỡ chữ.
           - Đăng nhập & 2FA qua WebView, trả lời nhanh, Quote / Multi-quote, EmoticonPicker, thả reaction, tạo thớt, sửa/xóa bài, Thông báo & Hộp thư.
           - Chỉ xem bài chủ thớt (OP), Bookmark & Lịch sử 30 ngày (Room DB), Tìm kiếm, Danh sách chặn (Ignore List), Deep Link voz.vn, xem ảnh toàn màn hình zoom & lưu về máy.
+          - Kiểm tra và tải cập nhật APK trực tiếp trong ứng dụng từ GitHub Releases.
 
           ### Checksum
           - \`${APK_NAME}\`

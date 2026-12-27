@@ -77,6 +77,8 @@ fun HomeScreen(
     onOpenConversations: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIgnoreList: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
+    hasUpdateAvailable: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -121,6 +123,8 @@ fun HomeScreen(
                 onLogout = { closeDrawerAnd(viewModel::logout) },
                 onOpenSettings = { closeDrawerAnd(onOpenSettings) },
                 onOpenIgnoreList = { closeDrawerAnd(onOpenIgnoreList) },
+                onCheckUpdate = { closeDrawerAnd(onCheckUpdate) },
+                hasUpdateAvailable = hasUpdateAvailable,
             )
         },
     ) {
@@ -139,7 +143,7 @@ fun HomeScreen(
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 BadgedBox(
                                     badge = {
-                                        if (totalUnread > 0) {
+                                        if (totalUnread > 0 || hasUpdateAvailable) {
                                             Badge()
                                         }
                                     },
@@ -202,6 +206,13 @@ fun HomeScreen(
                                         onClick = {
                                             overflowExpanded = false
                                             onOpenSearch()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Kiểm tra cập nhật") },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            onCheckUpdate()
                                         },
                                     )
                                 }

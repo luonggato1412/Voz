@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vozreader.BuildConfig
 import com.vozreader.domain.model.Visitor
 import com.vozreader.ui.theme.LocalVozColors
 
@@ -69,6 +71,8 @@ fun VozNavigationDrawerContent(
     onLogout: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIgnoreList: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
+    hasUpdateAvailable: Boolean = false,
 ) {
     val vozColors = LocalVozColors.current
     var accountMenuExpanded by remember { mutableStateOf(false) }
@@ -234,7 +238,7 @@ fun VozNavigationDrawerContent(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
-            // Group 3: Settings & Filters
+            // Group 3: Settings, Filters & Updates
             DrawerMenuRow(
                 icon = Icons.Filled.Settings,
                 label = "Cài đặt",
@@ -244,6 +248,13 @@ fun VozNavigationDrawerContent(
                 icon = Icons.Filled.Block,
                 label = "Danh sách chặn",
                 onClick = onOpenIgnoreList,
+            )
+            DrawerMenuRow(
+                icon = Icons.Filled.SystemUpdate,
+                label = "Cập nhật ứng dụng",
+                badgeText = if (hasUpdateAvailable) "MỚI" else "v${BuildConfig.VERSION_NAME}",
+                badgeHighlighted = hasUpdateAvailable,
+                onClick = onCheckUpdate,
             )
         }
     }
@@ -255,6 +266,8 @@ private fun DrawerMenuRow(
     label: String,
     onClick: () -> Unit,
     badgeCount: Int = 0,
+    badgeText: String? = null,
+    badgeHighlighted: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -277,12 +290,29 @@ private fun DrawerMenuRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        if (badgeCount > 0) {
-            BadgePill(
-                text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                containerColor = MaterialTheme.colorScheme.tertiary,
-                contentColor = Color.White,
-            )
+        when {
+            badgeCount > 0 -> {
+                BadgePill(
+                    text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = Color.White,
+                )
+            }
+            !badgeText.isNullOrBlank() -> {
+                BadgePill(
+                    text = badgeText,
+                    containerColor = if (badgeHighlighted) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    contentColor = if (badgeHighlighted) {
+                        Color.White
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
     }
 }

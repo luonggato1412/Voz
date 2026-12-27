@@ -12,6 +12,8 @@ import com.vozreader.data.network.CookieSyncManager
 import com.vozreader.data.network.PersistentCookieJar
 import com.vozreader.data.network.UserAgentProvider
 import com.vozreader.data.network.VozEndpoints
+import com.vozreader.data.repository.AppUpdateManager
+import com.vozreader.data.repository.AppUpdateUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +27,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val appearance: AppearanceSettings = AppearanceSettings(),
     val dohSettings: DohSettings = DohSettings(),
+    val updateState: AppUpdateUiState = AppUpdateUiState(),
     val userAgent: String = "",
     val cookieNames: List<String> = emptyList(),
     val feedbackMessage: String? = null,
@@ -36,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     private val networkPreferences: NetworkPreferencesRepository,
     private val cookieJar: PersistentCookieJar,
     private val cookieSyncManager: CookieSyncManager,
+    private val appUpdateManager: AppUpdateManager,
     userAgentProvider: UserAgentProvider,
 ) : ViewModel() {
 
@@ -47,12 +51,14 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         appearancePreferences.appearanceSettings,
         networkPreferences.dohSettings,
+        appUpdateManager.state,
         cookieNames,
         feedbackMessage,
-    ) { appearance, doh, cookies, feedback ->
+    ) { appearance, doh, updateState, cookies, feedback ->
         SettingsUiState(
             appearance = appearance,
             dohSettings = doh,
+            updateState = updateState,
             userAgent = userAgent,
             cookieNames = cookies,
             feedbackMessage = feedback,
@@ -85,6 +91,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             networkPreferences.setDohProvider(provider)
         }
+    }
+
+    fun checkForUpdate() {
+        appUpdateManager.checkForUpdate(showDialog = true)
+    }
+
+    fun openUpdateDialog() {
+        appUpdateManager.openDialog()
     }
 
     fun clearAllCookies() {

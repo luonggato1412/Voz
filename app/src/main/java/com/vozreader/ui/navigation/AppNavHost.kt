@@ -70,6 +70,8 @@ fun AppNavHost(
     defaultForumTitle: String? = null,
     pendingDeepLinkUrl: String? = null,
     onDeepLinkConsumed: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
+    hasUpdateAvailable: Boolean = false,
     navController: NavHostController = rememberNavController(),
 ) {
     val uriHandler = LocalUriHandler.current
@@ -177,6 +179,8 @@ fun AppNavHost(
                 onOpenIgnoreList = {
                     navController.navigate(VozRoutes.IGNORE_LIST)
                 },
+                onCheckUpdate = onCheckUpdate,
+                hasUpdateAvailable = hasUpdateAvailable,
             )
         }
 
