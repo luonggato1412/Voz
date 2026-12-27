@@ -24,11 +24,17 @@ import com.vozreader.data.network.WebViewCookieBridge
 import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.DefaultAuthRepository
 import com.vozreader.data.repository.DefaultForumRepository
+import com.vozreader.data.repository.DefaultImgurAlbumRepository
 import com.vozreader.data.repository.DefaultInboxRepository
 import com.vozreader.data.repository.DefaultInteractionRepository
+import com.vozreader.data.repository.DefaultSearchRepository
+import com.vozreader.data.repository.DefaultUserDataRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.ImgurAlbumRepository
 import com.vozreader.data.repository.InboxRepository
 import com.vozreader.data.repository.InteractionRepository
+import com.vozreader.data.repository.SearchRepository
+import com.vozreader.data.repository.UserDataRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -79,6 +85,18 @@ abstract class LocalBindingModule {
     abstract fun bindInboxRepository(
         impl: DefaultInboxRepository,
     ): InboxRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserDataRepository(
+        impl: DefaultUserDataRepository,
+    ): UserDataRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSearchRepository(
+        impl: DefaultSearchRepository,
+    ): SearchRepository
 
     @Binds
     @Singleton
@@ -194,5 +212,13 @@ object NetworkModule {
         okHttpClient = okHttpClient,
         challengeCoordinator = challengeCoordinator,
         cookieSyncManager = cookieSyncManager,
+    )
+
+    @Provides
+    @Singleton
+    fun provideImgurAlbumRepository(
+        okHttpClient: OkHttpClient,
+    ): ImgurAlbumRepository = DefaultImgurAlbumRepository(
+        okHttpClient = okHttpClient,
     )
 }

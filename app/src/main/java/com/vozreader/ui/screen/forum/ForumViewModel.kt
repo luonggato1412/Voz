@@ -7,7 +7,9 @@ import com.vozreader.data.local.EmoticonCatalog
 import com.vozreader.data.local.EmoticonItem
 import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.IgnoreFilter
 import com.vozreader.data.repository.InteractionRepository
+import com.vozreader.data.repository.UserDataRepository
 import com.vozreader.domain.model.ForumNode
 import com.vozreader.domain.model.Pagination
 import com.vozreader.domain.model.ThreadItem
@@ -46,6 +48,7 @@ class ForumViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
     private val authRepository: AuthRepository,
     private val interactionRepository: InteractionRepository,
+    userDataRepository: UserDataRepository,
     emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
 
@@ -65,8 +68,12 @@ class ForumViewModel @Inject constructor(
     val uiState: StateFlow<ForumUiState> = combine(
         localState,
         authRepository.visitor,
-    ) { state, visitor ->
-        state.copy(visitor = visitor)
+        userDataRepository.ignoreRules,
+    ) { state, visitor, ignoreRules ->
+        state.copy(
+            visitor = visitor,
+            normalThreads = state.normalThreads.filterNot { IgnoreFilter.shouldHideThread(it, ignoreRules) },
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

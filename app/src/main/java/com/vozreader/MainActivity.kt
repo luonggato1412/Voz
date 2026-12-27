@@ -1,9 +1,11 @@
 package com.vozreader
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -11,10 +13,14 @@ import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.network.CloudflareChallengeCoordinator
 import com.vozreader.data.network.CookieSyncManager
 import com.vozreader.data.network.UserAgentProvider
+import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.ImgurAlbumRepository
 import com.vozreader.ui.components.CloudflareWebViewDialog
+import com.vozreader.ui.components.LocalImgurAlbumRepository
 import com.vozreader.ui.navigation.AppNavHost
 import com.vozreader.ui.theme.VozReaderTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,20 +39,38 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var cookieSyncManager: CookieSyncManager
 
+    @Inject
+    lateinit var forumRepository: ForumRepository
+
+    @Inject
+    lateinit var imgurAlbumRepository: ImgurAlbumRepository
+
+    private val pendingDeepLink = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        captureDeepLink(intent)
 
         setContent {
             val appearance by appearancePreferences.appearanceSettings.collectAsStateWithLifecycle()
             val activeChallenge by challengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
+            val deepLinkUrl by pendingDeepLink.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
 
             VozReaderTheme(
                 themeMode = appearance.themeMode,
                 fontScale = appearance.fontScale,
             ) {
-                AppNavHost()
+                CompositionLocalProvider(
+                    LocalImgurAlbumRepository provides imgurAlbumRepository,
+                ) {
+                    AppNavHost(
+                        forumRepository = forumRepository,
+                        pendingDeepLinkUrl = deepLinkUrl,
+                        onDeepLinkConsumed = { pendingDeepLink.value = null },
+                    )
+                }
 
                 activeChallenge?.let { request ->
                     CloudflareWebViewDialog(
@@ -60,6 +84,21 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDeepLink(intent)
+    }
+
+    private fun captureDeepLink(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val url = intent.dataString
+            if (!url.isNullOrBlank()) {
+                pendingDeepLink.value = url
             }
         }
     }

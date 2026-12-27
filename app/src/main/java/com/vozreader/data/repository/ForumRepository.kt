@@ -29,6 +29,8 @@ interface ForumRepository {
         page: Int = 1,
         unread: Boolean = false,
     ): ThreadDetailPage
+
+    suspend fun resolvePostUrl(postId: Long): String
 }
 
 @Singleton
@@ -90,6 +92,12 @@ class DefaultForumRepository @Inject constructor(
         }
         recordMeta(parsed.meta)
         return parsed
+    }
+
+    override suspend fun resolvePostUrl(postId: Long): String {
+        val response = vozClient.get("/p/$postId/")
+        ensureSuccess(response.statusCode)
+        return response.finalUrl
     }
 
     private fun recordMeta(meta: PageMeta) {

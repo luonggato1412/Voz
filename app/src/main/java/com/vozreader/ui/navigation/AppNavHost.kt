@@ -2,6 +2,8 @@ package com.vozreader.ui.navigation
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -9,7 +11,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.vozreader.data.parser.XenForoUrlResolver
+import com.vozreader.data.repository.ForumRepository
 import com.vozreader.ui.screen.auth.AuthScreen
 import com.vozreader.ui.screen.forum.ForumScreen
 import com.vozreader.ui.screen.gallery.GalleryScreen
@@ -17,12 +19,19 @@ import com.vozreader.ui.screen.home.HomeScreen
 import com.vozreader.ui.screen.inbox.AlertsScreen
 import com.vozreader.ui.screen.inbox.ConversationDetailScreen
 import com.vozreader.ui.screen.inbox.ConversationsScreen
+import com.vozreader.ui.screen.library.LibraryScreen
+import com.vozreader.ui.screen.search.SearchScreen
+import com.vozreader.ui.screen.settings.IgnoreListScreen
 import com.vozreader.ui.screen.settings.SettingsScreen
 import com.vozreader.ui.screen.thread.ThreadScreen
+import kotlinx.coroutines.launch
 
 object VozRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val IGNORE_LIST = "ignore_list"
+    const val LIBRARY = "library"
+    const val SEARCH = "search"
     const val AUTH = "auth"
     const val ALERTS = "alerts"
     const val CONVERSATIONS = "conversations"
@@ -50,30 +59,70 @@ object VozRoutes {
 
 @Composable
 fun AppNavHost(
+    forumRepository: ForumRepository,
+    pendingDeepLinkUrl: String? = null,
+    onDeepLinkConsumed: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
     val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+
+    fun navigateByDeepLinkTarget(target: DeepLinkTarget) {
+        when (target) {
+            is DeepLinkTarget.Thread -> {
+                navController.navigate(
+                    VozRoutes.thread(
+                        threadId = target.threadId,
+                        page = target.page,
+                        unread = target.unread,
+                    ),
+                )
+            }
+            is DeepLinkTarget.Forum -> {
+                navController.navigate(VozRoutes.forum(forumId = target.forumId))
+            }
+            is DeepLinkTarget.PostRedirect -> {
+                scope.launch {
+                    try {
+                        val resolvedUrl = forumRepository.resolvePostUrl(target.postId)
+                        val resolvedTarget = DeepLinkHandler.parse(resolvedUrl)
+                        if (resolvedTarget is DeepLinkTarget.Thread) {
+                            navController.navigate(
+                                VozRoutes.thread(
+                                    threadId = resolvedTarget.threadId,
+                                    page = resolvedTarget.page,
+                                    unread = resolvedTarget.unread,
+                                ),
+                            )
+                        }
+                    } catch (_: Exception) {
+                        // Ignore unresolvable redirect cleanly.
+                    }
+                }
+            }
+        }
+    }
 
     fun openUrlOrInApp(url: String) {
-        val isVozHost = url.contains("://voz.vn/", ignoreCase = true) ||
-            url.equals("https://voz.vn", ignoreCase = true)
-        if (isVozHost) {
-            XenForoUrlResolver.extractThreadId(url)?.let { threadId ->
-                val page = XenForoUrlResolver.extractPageNumber(url) ?: 1
-                val unread = url.contains("/unread", ignoreCase = true)
-                navController.navigate(VozRoutes.thread(threadId = threadId, page = page, unread = unread))
-                return
-            }
-            XenForoUrlResolver.extractForumId(url)?.let { forumId ->
-                navController.navigate(VozRoutes.forum(forumId = forumId))
-                return
-            }
+        val target = DeepLinkHandler.parse(url)
+        if (target != null) {
+            navigateByDeepLinkTarget(target)
+            return
         }
         try {
             uriHandler.openUri(url)
         } catch (_: Exception) {
             // Ignore malformed or unhandled URIs cleanly.
         }
+    }
+
+    LaunchedEffect(pendingDeepLinkUrl) {
+        val url = pendingDeepLinkUrl ?: return@LaunchedEffect
+        val target = DeepLinkHandler.parse(url)
+        if (target != null) {
+            navigateByDeepLinkTarget(target)
+        }
+        onDeepLinkConsumed()
     }
 
     NavHost(
@@ -88,6 +137,12 @@ fun AppNavHost(
                 onOpenThread = { threadId, title, unread ->
                     navController.navigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
                 },
+                onOpenSearch = {
+                    navController.navigate(VozRoutes.SEARCH)
+                },
+                onOpenLibrary = {
+                    navController.navigate(VozRoutes.LIBRARY)
+                },
                 onOpenAuth = {
                     navController.navigate(VozRoutes.AUTH)
                 },
@@ -100,6 +155,28 @@ fun AppNavHost(
                 onOpenSettings = {
                     navController.navigate(VozRoutes.SETTINGS)
                 },
+            )
+        }
+
+        composable(VozRoutes.SEARCH) {
+            SearchScreen(
+                onBack = { navController.popBackStack() },
+                onOpenUrl = ::openUrlOrInApp,
+            )
+        }
+
+        composable(VozRoutes.LIBRARY) {
+            LibraryScreen(
+                onBack = { navController.popBackStack() },
+                onOpenThreadAtPage = { threadId, page, title ->
+                    navController.navigate(VozRoutes.thread(threadId = threadId, page = page, title = title))
+                },
+            )
+        }
+
+        composable(VozRoutes.IGNORE_LIST) {
+            IgnoreListScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 
@@ -215,6 +292,8 @@ fun AppNavHost(
         composable(VozRoutes.SETTINGS) {
             SettingsScreen(
                 onBack = { navController.popBackStack() },
+                onOpenIgnoreList = { navController.navigate(VozRoutes.IGNORE_LIST) },
+                onOpenLibrary = { navController.navigate(VozRoutes.LIBRARY) },
             )
         }
     }

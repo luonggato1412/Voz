@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -55,6 +56,7 @@ fun PostCard(
     onToggleMultiQuote: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    onIgnoreUser: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -210,15 +212,15 @@ fun PostCard(
                 }
             }
 
-            // Interactive Action Bar (logged-in users)
-            if (isLoggedIn) {
+            // Interactive Action Bar
+            if (isLoggedIn || (!isOwnPost && onIgnoreUser != null)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    if (onReact != null) {
+                    if (isLoggedIn && onReact != null) {
                         TextButton(
                             onClick = onReact,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -236,7 +238,7 @@ fun PostCard(
                         }
                     }
 
-                    if (onQuote != null) {
+                    if (isLoggedIn && onQuote != null) {
                         TextButton(
                             onClick = onQuote,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -251,7 +253,7 @@ fun PostCard(
                         }
                     }
 
-                    if (onToggleMultiQuote != null) {
+                    if (isLoggedIn && onToggleMultiQuote != null) {
                         TextButton(
                             onClick = onToggleMultiQuote,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -269,7 +271,7 @@ fun PostCard(
                         }
                     }
 
-                    if ((post.canEdit || isOwnPost) && onEdit != null) {
+                    if (isLoggedIn && (post.canEdit || isOwnPost) && onEdit != null) {
                         TextButton(
                             onClick = onEdit,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -284,7 +286,7 @@ fun PostCard(
                         }
                     }
 
-                    if ((post.canDelete || isOwnPost) && onDelete != null) {
+                    if (isLoggedIn && (post.canDelete || isOwnPost) && onDelete != null) {
                         TextButton(
                             onClick = onDelete,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -300,6 +302,26 @@ fun PostCard(
                                 text = "Xóa",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+
+                    if (!isOwnPost && onIgnoreUser != null) {
+                        TextButton(
+                            onClick = onIgnoreUser,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Block,
+                                contentDescription = "Chặn người dùng",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Chặn",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

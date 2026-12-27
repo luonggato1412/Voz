@@ -19,7 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
@@ -41,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +61,7 @@ import com.vozreader.ui.components.EmoticonPicker
 import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
+import com.vozreader.ui.components.LocalPauseAnimatedImages
 import com.vozreader.ui.components.PaginationBar
 import com.vozreader.ui.components.PostCard
 
@@ -80,10 +85,10 @@ fun ThreadScreen(
         }
     }
 
-    LaunchedEffect(state.pagination.currentPage, state.posts, state.anchorPostId) {
-        if (state.posts.isNotEmpty() && !state.isLoading) {
+    LaunchedEffect(state.pagination.currentPage, state.visiblePosts, state.anchorPostId) {
+        if (state.visiblePosts.isNotEmpty() && !state.isLoading) {
             val anchorIdx = state.anchorPostId?.let { targetId ->
-                state.posts.indexOfFirst { it.id == targetId }
+                state.visiblePosts.indexOfFirst { it.id == targetId }
             } ?: -1
             if (anchorIdx >= 0) {
                 listState.scrollToItem(anchorIdx)
@@ -133,12 +138,19 @@ fun ThreadScreen(
                                 if (isNotEmpty()) append(" • ")
                                 append("Trang ${state.pagination.currentPage}/${state.pagination.totalPages}")
                             }
+                            if (state.onlyOpFilter) {
+                                append(" • Chỉ OP")
+                            }
                         }
                         if (sub.isNotEmpty()) {
                             Text(
                                 text = sub,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (state.onlyOpFilter) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -146,6 +158,28 @@ fun ThreadScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = viewModel::toggleOpFilter) {
+                        Icon(
+                            imageVector = Icons.Filled.FilterAlt,
+                            contentDescription = "Chỉ xem bài chủ thớt (OP)",
+                            tint = if (state.onlyOpFilter) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
+                    IconButton(onClick = viewModel::toggleBookmark) {
+                        Icon(
+                            imageVector = if (state.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            contentDescription = "Lưu Bookmark",
+                            tint = if (state.isBookmarked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
                     IconButton(onClick = viewModel::refresh) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Làm mới")
                     }
@@ -281,41 +315,98 @@ fun ThreadScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                CompositionLocalProvider(
+                    LocalPauseAnimatedImages provides listState.isScrollInProgress,
                 ) {
-                    items(
-                        items = state.posts,
-                        key = { "post_${it.id}" },
-                    ) { post ->
-                        val isOwnPost = state.visitor.isLoggedIn &&
-                            state.visitor.userId != null &&
-                            state.visitor.userId == post.author.userId
-                        PostCard(
-                            post = post,
-                            onOpenImage = onOpenImage,
-                            onOpenUrl = onOpenUrl,
-                            isHighlighted = state.anchorPostId == post.id,
-                            isLoggedIn = state.visitor.isLoggedIn,
-                            isOwnPost = isOwnPost,
-                            isMultiQuoteSelected = state.selectedMultiQuoteIds.contains(post.id),
-                            onReact = { viewModel.reactToPost(post) },
-                            onQuote = if (!state.isLocked) {
-                                { viewModel.quotePost(post) }
-                            } else {
-                                null
-                            },
-                            onToggleMultiQuote = if (!state.isLocked) {
-                                { viewModel.toggleMultiQuote(post.id) }
-                            } else {
-                                null
-                            },
-                            onEdit = { viewModel.startEditPost(post) },
-                            onDelete = { viewModel.startDeletePost(post) },
-                        )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (state.onlyOpFilter || state.hiddenByIgnoreCount > 0) {
+                            item(key = "filter_banner") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                    shape = MaterialTheme.shapes.small,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val info = buildString {
+                                            if (state.onlyOpFilter) {
+                                                append("Đang lọc bài chủ thớt (OP)")
+                                            }
+                                            if (state.hiddenByIgnoreCount > 0) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("Đã ẩn ${state.hiddenByIgnoreCount} bài theo danh sách chặn")
+                                            }
+                                        }
+                                        Text(
+                                            text = info,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (state.onlyOpFilter) {
+                                            TextButton(onClick = viewModel::toggleOpFilter) {
+                                                Text("Hiện tất cả", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.visiblePosts.isEmpty()) {
+                            item(key = "filtered_empty") {
+                                Text(
+                                    text = if (state.onlyOpFilter) {
+                                        "Không có bài viết nào của chủ thớt (OP) trên trang này."
+                                    } else {
+                                        "Tất cả bài viết trên trang này đã bị ẩn theo danh sách chặn."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(24.dp),
+                                )
+                            }
+                        } else {
+                            items(
+                                items = state.visiblePosts,
+                                key = { "post_${it.id}" },
+                            ) { post ->
+                                val isOwnPost = state.visitor.isLoggedIn &&
+                                    state.visitor.userId != null &&
+                                    state.visitor.userId == post.author.userId
+                                PostCard(
+                                    post = post,
+                                    onOpenImage = onOpenImage,
+                                    onOpenUrl = onOpenUrl,
+                                    isHighlighted = state.anchorPostId == post.id,
+                                    isLoggedIn = state.visitor.isLoggedIn,
+                                    isOwnPost = isOwnPost,
+                                    isMultiQuoteSelected = state.selectedMultiQuoteIds.contains(post.id),
+                                    onReact = { viewModel.reactToPost(post) },
+                                    onQuote = if (!state.isLocked) {
+                                        { viewModel.quotePost(post) }
+                                    } else {
+                                        null
+                                    },
+                                    onToggleMultiQuote = if (!state.isLocked) {
+                                        { viewModel.toggleMultiQuote(post.id) }
+                                    } else {
+                                        null
+                                    },
+                                    onEdit = { viewModel.startEditPost(post) },
+                                    onDelete = { viewModel.startDeletePost(post) },
+                                    onIgnoreUser = { viewModel.ignoreAuthor(post) },
+                                )
+                            }
+                        }
                     }
                 }
             }

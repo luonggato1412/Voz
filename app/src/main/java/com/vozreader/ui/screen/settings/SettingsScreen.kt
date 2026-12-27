@@ -40,6 +40,8 @@ import kotlin.math.abs
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenIgnoreList: () -> Unit,
+    onOpenLibrary: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -160,6 +162,28 @@ fun SettingsScreen(
                                 onClick = { viewModel.setDohProvider(provider) },
                                 label = { Text(provider.displayName) },
                             )
+                        }
+                    }
+                }
+            }
+
+            // Ignore List & Library
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "Bộ lọc & Dữ liệu cục bộ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onOpenIgnoreList) {
+                            Text("Danh sách chặn")
+                        }
+                        OutlinedButton(onClick = onOpenLibrary) {
+                            Text("Bookmark & Lịch sử")
                         }
                     }
                 }

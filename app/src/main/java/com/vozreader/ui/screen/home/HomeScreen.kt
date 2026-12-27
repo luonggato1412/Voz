@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AssistChip
@@ -57,6 +59,8 @@ import com.vozreader.ui.components.ThreadItemRow
 fun HomeScreen(
     onOpenForum: (forumId: Long, title: String) -> Unit,
     onOpenThread: (threadId: Long, title: String, unread: Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenLibrary: () -> Unit,
     onOpenAuth: () -> Unit,
     onOpenAlerts: () -> Unit,
     onOpenConversations: () -> Unit,
@@ -85,6 +89,12 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Filled.Search, contentDescription = "Tìm kiếm")
+                    }
+                    IconButton(onClick = onOpenLibrary) {
+                        Icon(Icons.Filled.Bookmarks, contentDescription = "Bookmark & Lịch sử")
+                    }
                     IconButton(onClick = onOpenAlerts) {
                         BadgedBox(
                             badge = {

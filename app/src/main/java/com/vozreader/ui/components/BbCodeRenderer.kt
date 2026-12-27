@@ -38,15 +38,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -63,8 +66,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.gif.repeatCount
+import coil3.request.ImageRequest
+import com.vozreader.data.model.ImgurAlbumResult
+import com.vozreader.data.repository.ImgurAlbumRepository
 import com.vozreader.domain.model.BbCodeBlock
 import com.vozreader.domain.model.InlineSpan
+
+val LocalImgurAlbumRepository = staticCompositionLocalOf<ImgurAlbumRepository?> { null }
+val LocalPauseAnimatedImages = staticCompositionLocalOf { false }
 
 @Composable
 fun BbCodeBlocksRenderer(
@@ -108,7 +118,8 @@ fun BbCodeBlocksRenderer(
 
                 is BbCodeBlock.ImgurEmbedBlock -> ImgurCard(
                     block = block,
-                    onClick = { onOpenUrl(block.url) },
+                    onOpenImage = onOpenImage,
+                    onOpenUrl = { onOpenUrl(block.url) },
                 )
 
                 is BbCodeBlock.YouTubeEmbedBlock -> YouTubeCard(
@@ -403,6 +414,19 @@ private fun PostImageBlock(
     onClick: () -> Unit,
 ) {
     val displayModel = block.thumbnailUrl ?: block.url
+    val context = LocalContext.current
+    val pauseAnimated = LocalPauseAnimatedImages.current
+    val request = remember(displayModel, pauseAnimated) {
+        ImageRequest.Builder(context)
+            .data(displayModel)
+            .apply {
+                if (pauseAnimated) {
+                    repeatCount(0)
+                }
+            }
+            .build()
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -412,7 +436,7 @@ private fun PostImageBlock(
         shape = RoundedCornerShape(8.dp),
     ) {
         AsyncImage(
-            model = displayModel,
+            model = request,
             contentDescription = block.alt ?: "Hình ảnh bài viết",
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -425,12 +449,89 @@ private fun PostImageBlock(
 @Composable
 private fun ImgurCard(
     block: BbCodeBlock.ImgurEmbedBlock,
-    onClick: () -> Unit,
+    onOpenImage: (url: String, title: String?) -> Unit,
+    onOpenUrl: () -> Unit,
 ) {
+    val imgurRepository = LocalImgurAlbumRepository.current
+    var expandedAlbum by remember(block.albumId) { mutableStateOf<ImgurAlbumResult?>(null) }
+
+    LaunchedEffect(block.albumId, block.isAlbum, imgurRepository) {
+        val albumId = block.albumId
+        if (block.isAlbum && !albumId.isNullOrBlank() && imgurRepository != null) {
+            expandedAlbum = imgurRepository.fetchAlbum(albumId)
+        }
+    }
+
+    val album = expandedAlbum
+    if (album != null && album.items.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenUrl),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Collections,
+                            contentDescription = "Imgur",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = album.title ?: "Album Imgur (${album.items.size} ảnh)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Mở trên Imgur",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                album.items.forEach { media ->
+                    AsyncImage(
+                        model = media.imageUrl,
+                        contentDescription = media.title ?: "Ảnh Imgur",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp, max = 380.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenImage(media.imageUrl, media.title) },
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    // Safe fallback clickable card when Imgur API is rate-limited or unavailable
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onOpenUrl),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),

@@ -181,16 +181,16 @@ Voz/
 - [x] Màn hình **Alerts** (thông báo) và **Conversations** (đọc & trả lời inbox).
 
 ### Phase 5: Tính năng chuyên biệt cho người dùng VOZ
-- [ ] Chế độ **Chỉ xem bài chủ thớt (OP filter)** trong `ThreadDetail`.
-- [ ] **Bookmark & Lịch sử đọc** lưu trong Room DB (nhớ chính xác trang đang đọc dở).
-- [ ] **Tìm kiếm** cơ bản và nâng cao (lọc theo thành viên/chuyên mục).
-- [ ] **Ignore List** (ẩn bài theo user hoặc từ khóa) và **Deep Link** bắt link `https://voz.vn/t/...` mở thẳng vào app.
-- [ ] Tự động bung album Imgur qua Imgur API (có fallback) khi gặp link album trong bài.
+- [x] Chế độ **Chỉ xem bài chủ thớt (OP filter)** trong `ThreadDetail`.
+- [x] **Bookmark & Lịch sử đọc** lưu trong Room DB (nhớ chính xác trang đang đọc dở).
+- [x] **Tìm kiếm** cơ bản và nâng cao (lọc theo thành viên/chuyên mục).
+- [x] **Ignore List** (ẩn bài theo user hoặc từ khóa) và **Deep Link** bắt link `https://voz.vn/t/...` mở thẳng vào app.
+- [x] Tự động bung album Imgur qua Imgur API (có fallback) khi gặp link album trong bài.
 
 ### Phase 6: Tối ưu hiệu năng & Đóng gói
-- [ ] Tối ưu bộ nhớ Coil cho thớt nhiều ảnh/GIF (memory cache limit, pause GIF khi cuộn nhanh).
-- [ ] Bật R8/ProGuard với bộ rule giữ nguyên model `kotlinx.serialization` & Jsoup.
-- [ ] Build APK release ký nội bộ để cài và kiểm thử thực tế trên thiết bị Android.
+- [x] Tối ưu bộ nhớ Coil cho thớt nhiều ảnh/GIF (memory cache limit, pause GIF khi cuộn nhanh).
+- [x] Bật R8/ProGuard với bộ rule giữ nguyên model `kotlinx.serialization` & Jsoup.
+- [x] Build APK release ký nội bộ để cài và kiểm thử thực tế trên thiết bị Android.
 
 ---
 

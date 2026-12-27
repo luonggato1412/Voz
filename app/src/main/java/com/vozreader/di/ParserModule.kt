@@ -3,6 +3,7 @@ package com.vozreader.di
 import com.vozreader.data.parser.BbCodeParser
 import com.vozreader.data.parser.ForumListParser
 import com.vozreader.data.parser.InboxParser
+import com.vozreader.data.parser.SearchParser
 import com.vozreader.data.parser.ThreadDetailParser
 import com.vozreader.data.parser.ThreadListParser
 import com.vozreader.data.parser.VisitorParser
@@ -36,6 +37,12 @@ object ParserModule {
         visitorParser: VisitorParser,
         bbCodeParser: BbCodeParser,
     ): InboxParser = InboxParser(visitorParser, bbCodeParser)
+
+    @Provides
+    @Singleton
+    fun provideSearchParser(
+        visitorParser: VisitorParser,
+    ): SearchParser = SearchParser(visitorParser)
 
     @Provides
     @Singleton

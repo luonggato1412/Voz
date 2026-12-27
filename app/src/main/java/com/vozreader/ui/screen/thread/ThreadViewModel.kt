@@ -7,7 +7,9 @@ import com.vozreader.data.local.EmoticonCatalog
 import com.vozreader.data.local.EmoticonItem
 import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.IgnoreFilter
 import com.vozreader.data.repository.InteractionRepository
+import com.vozreader.data.repository.UserDataRepository
 import com.vozreader.domain.model.BbCodeBlock
 import com.vozreader.domain.model.Pagination
 import com.vozreader.domain.model.Post
@@ -28,6 +30,10 @@ data class ThreadUiState(
     val prefix: String? = null,
     val forumTitle: String? = null,
     val posts: List<Post> = emptyList(),
+    val visiblePosts: List<Post> = emptyList(),
+    val hiddenByIgnoreCount: Int = 0,
+    val onlyOpFilter: Boolean = false,
+    val isBookmarked: Boolean = false,
     val pagination: Pagination = Pagination(),
     val isLocked: Boolean = false,
     val isWatched: Boolean = false,
@@ -52,6 +58,7 @@ class ThreadViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
     private val authRepository: AuthRepository,
     private val interactionRepository: InteractionRepository,
+    private val userDataRepository: UserDataRepository,
     emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
 
@@ -73,8 +80,22 @@ class ThreadViewModel @Inject constructor(
     val uiState: StateFlow<ThreadUiState> = combine(
         localState,
         authRepository.visitor,
-    ) { state, visitor ->
-        state.copy(visitor = visitor)
+        userDataRepository.observeBookmark(threadId),
+        userDataRepository.ignoreRules,
+    ) { state, visitor, bookmark, ignoreRules ->
+        val afterIgnore = state.posts.filterNot { IgnoreFilter.shouldHidePost(it, ignoreRules) }
+        val hiddenIgnored = state.posts.size - afterIgnore.size
+        val finalVisible = if (state.onlyOpFilter) {
+            afterIgnore.filter { it.author.isOp }
+        } else {
+            afterIgnore
+        }
+        state.copy(
+            visitor = visitor,
+            isBookmarked = bookmark != null,
+            visiblePosts = finalVisible,
+            hiddenByIgnoreCount = hiddenIgnored,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -101,9 +122,10 @@ class ThreadViewModel @Inject constructor(
                     page = targetPage,
                     unread = unread,
                 )
+                val resolvedTitle = detail.title.ifBlank { localState.value.title }
                 localState.update {
                     it.copy(
-                        title = detail.title.ifBlank { it.title },
+                        title = resolvedTitle,
                         prefix = detail.prefix,
                         forumTitle = detail.forumTitle,
                         posts = detail.posts,
@@ -116,6 +138,13 @@ class ThreadViewModel @Inject constructor(
                         error = null,
                     )
                 }
+                userDataRepository.recordThreadVisit(
+                    threadId = threadId,
+                    title = resolvedTitle,
+                    forumName = detail.forumTitle,
+                    lastPage = detail.pagination.currentPage,
+                    lastPostId = detail.anchorPostId ?: detail.posts.lastOrNull()?.id,
+                )
             } catch (e: Exception) {
                 localState.update {
                     it.copy(
@@ -130,6 +159,47 @@ class ThreadViewModel @Inject constructor(
 
     fun refresh() {
         loadPage(page = localState.value.pagination.currentPage, unread = false, refresh = true)
+    }
+
+    fun toggleOpFilter() {
+        localState.update { state ->
+            val next = !state.onlyOpFilter
+            state.copy(
+                onlyOpFilter = next,
+                snackbarMessage = if (next) "Đang lọc: Chỉ xem bài chủ thớt (OP)" else "Đã tắt lọc chủ thớt",
+            )
+        }
+    }
+
+    fun toggleBookmark() {
+        viewModelScope.launch {
+            val state = localState.value
+            val saved = userDataRepository.toggleBookmark(
+                threadId = threadId,
+                title = state.title,
+                forumName = state.forumTitle,
+                lastPage = state.pagination.currentPage,
+                lastPostId = state.posts.lastOrNull()?.id,
+            )
+            localState.update {
+                it.copy(
+                    snackbarMessage = if (saved) {
+                        "Đã lưu Bookmark (Trang ${state.pagination.currentPage})"
+                    } else {
+                        "Đã bỏ Bookmark thớt này"
+                    },
+                )
+            }
+        }
+    }
+
+    fun ignoreAuthor(post: Post) {
+        viewModelScope.launch {
+            userDataRepository.ignoreUser(post.author.userId, post.author.username)
+            localState.update {
+                it.copy(snackbarMessage = "Đã thêm ${post.author.username} vào danh sách chặn")
+            }
+        }
     }
 
     fun updateReplyDraft(text: String) {
@@ -179,7 +249,6 @@ class ThreadViewModel @Inject constructor(
                     currentPage = localState.value.pagination.currentPage,
                 )
                 val inserted = fetched.ifBlank {
-                    // Fallback formatting from loaded posts if server returns empty quote payload
                     val postMap = localState.value.posts.associateBy { it.id }
                     ids.mapNotNull { id -> postMap[id]?.let { buildQuoteBbCode(it, extractPlainPostText(it)) } }
                         .joinToString("\n\n")
