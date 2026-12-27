@@ -2,10 +2,12 @@ package com.vozreader.di
 
 import com.vozreader.data.parser.BbCodeParser
 import com.vozreader.data.parser.ForumListParser
+import com.vozreader.data.parser.InboxParser
 import com.vozreader.data.parser.ThreadDetailParser
 import com.vozreader.data.parser.ThreadListParser
 import com.vozreader.data.parser.VisitorParser
 import com.vozreader.data.parser.VozHtmlParser
+import com.vozreader.data.parser.XenForoJsonParser
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -23,6 +25,17 @@ object ParserModule {
     @Provides
     @Singleton
     fun provideBbCodeParser(): BbCodeParser = BbCodeParser()
+
+    @Provides
+    @Singleton
+    fun provideXenForoJsonParser(): XenForoJsonParser = XenForoJsonParser()
+
+    @Provides
+    @Singleton
+    fun provideInboxParser(
+        visitorParser: VisitorParser,
+        bbCodeParser: BbCodeParser,
+    ): InboxParser = InboxParser(visitorParser, bbCodeParser)
 
     @Provides
     @Singleton

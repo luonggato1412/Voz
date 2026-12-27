@@ -10,15 +10,23 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vozreader.data.parser.XenForoUrlResolver
+import com.vozreader.ui.screen.auth.AuthScreen
 import com.vozreader.ui.screen.forum.ForumScreen
 import com.vozreader.ui.screen.gallery.GalleryScreen
 import com.vozreader.ui.screen.home.HomeScreen
+import com.vozreader.ui.screen.inbox.AlertsScreen
+import com.vozreader.ui.screen.inbox.ConversationDetailScreen
+import com.vozreader.ui.screen.inbox.ConversationsScreen
 import com.vozreader.ui.screen.settings.SettingsScreen
 import com.vozreader.ui.screen.thread.ThreadScreen
 
 object VozRoutes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val AUTH = "auth"
+    const val ALERTS = "alerts"
+    const val CONVERSATIONS = "conversations"
+    const val CONVERSATION_DETAIL = "conversation/{conversationId}?title={title}"
     const val FORUM = "forum/{forumId}?title={title}"
     const val THREAD = "thread/{threadId}?page={page}&unread={unread}&title={title}"
     const val GALLERY = "gallery?url={url}&title={title}"
@@ -35,6 +43,9 @@ object VozRoutes {
 
     fun gallery(url: String, title: String? = null): String =
         "gallery?url=${Uri.encode(url)}&title=${Uri.encode(title.orEmpty())}"
+
+    fun conversationDetail(conversationId: Long, title: String = ""): String =
+        "conversation/$conversationId?title=${Uri.encode(title)}"
 }
 
 @Composable
@@ -77,9 +88,61 @@ fun AppNavHost(
                 onOpenThread = { threadId, title, unread ->
                     navController.navigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
                 },
+                onOpenAuth = {
+                    navController.navigate(VozRoutes.AUTH)
+                },
+                onOpenAlerts = {
+                    navController.navigate(VozRoutes.ALERTS)
+                },
+                onOpenConversations = {
+                    navController.navigate(VozRoutes.CONVERSATIONS)
+                },
                 onOpenSettings = {
                     navController.navigate(VozRoutes.SETTINGS)
                 },
+            )
+        }
+
+        composable(VozRoutes.AUTH) {
+            AuthScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(VozRoutes.ALERTS) {
+            AlertsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenUrl = ::openUrlOrInApp,
+                onOpenAuth = { navController.navigate(VozRoutes.AUTH) },
+            )
+        }
+
+        composable(VozRoutes.CONVERSATIONS) {
+            ConversationsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenConversation = { id, title ->
+                    navController.navigate(VozRoutes.conversationDetail(id, title))
+                },
+                onOpenAuth = { navController.navigate(VozRoutes.AUTH) },
+            )
+        }
+
+        composable(
+            route = VozRoutes.CONVERSATION_DETAIL,
+            arguments = listOf(
+                navArgument("conversationId") { type = NavType.LongType },
+                navArgument("title") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) {
+            ConversationDetailScreen(
+                onBack = { navController.popBackStack() },
+                onOpenImage = { url, title ->
+                    navController.navigate(VozRoutes.gallery(url, title))
+                },
+                onOpenUrl = ::openUrlOrInApp,
             )
         }
 

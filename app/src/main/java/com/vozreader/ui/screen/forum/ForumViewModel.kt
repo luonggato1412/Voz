@@ -3,14 +3,21 @@ package com.vozreader.ui.screen.forum
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vozreader.data.local.EmoticonCatalog
+import com.vozreader.data.local.EmoticonItem
+import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.InteractionRepository
 import com.vozreader.domain.model.ForumNode
 import com.vozreader.domain.model.Pagination
 import com.vozreader.domain.model.ThreadItem
+import com.vozreader.domain.model.Visitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -22,6 +29,12 @@ data class ForumUiState(
     val stickyThreads: List<ThreadItem> = emptyList(),
     val normalThreads: List<ThreadItem> = emptyList(),
     val pagination: Pagination = Pagination(),
+    val visitor: Visitor = Visitor(),
+    val isCreatingThread: Boolean = false,
+    val showCreateDialog: Boolean = false,
+    val createdThreadId: Long? = null,
+    val createdThreadTitle: String? = null,
+    val snackbarMessage: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -31,18 +44,34 @@ data class ForumUiState(
 class ForumViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val forumRepository: ForumRepository,
+    private val authRepository: AuthRepository,
+    private val interactionRepository: InteractionRepository,
+    emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
 
     private val forumId: Long = checkNotNull(savedStateHandle.get<Long>("forumId"))
     private val initialTitle: String = savedStateHandle.get<String>("title").orEmpty()
 
-    private val _uiState = MutableStateFlow(
+    val emoticonsByPack: Map<String, List<EmoticonItem>> = emoticonCatalog.emoticonsByPack
+
+    private val localState = MutableStateFlow(
         ForumUiState(
             forumId = forumId,
             forumTitle = initialTitle.ifBlank { "Box #$forumId" },
+            visitor = authRepository.visitor.value,
         ),
     )
-    val uiState: StateFlow<ForumUiState> = _uiState.asStateFlow()
+
+    val uiState: StateFlow<ForumUiState> = combine(
+        localState,
+        authRepository.visitor,
+    ) { state, visitor ->
+        state.copy(visitor = visitor)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = localState.value,
+    )
 
     init {
         loadPage(page = 1, refresh = false)
@@ -51,7 +80,7 @@ class ForumViewModel @Inject constructor(
     fun loadPage(page: Int, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
         viewModelScope.launch {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     isLoading = !refresh,
                     isRefreshing = refresh,
@@ -60,7 +89,7 @@ class ForumViewModel @Inject constructor(
             }
             try {
                 val result = forumRepository.getForumThreads(forumId = forumId, page = targetPage)
-                _uiState.update {
+                localState.update {
                     it.copy(
                         forumTitle = result.forumTitle.ifBlank { it.forumTitle },
                         subForums = result.subForums,
@@ -73,7 +102,7 @@ class ForumViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                localState.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
@@ -85,6 +114,55 @@ class ForumViewModel @Inject constructor(
     }
 
     fun refresh() {
-        loadPage(page = _uiState.value.pagination.currentPage, refresh = true)
+        loadPage(page = localState.value.pagination.currentPage, refresh = true)
+    }
+
+    fun openCreateThreadDialog() {
+        localState.update { it.copy(showCreateDialog = true) }
+    }
+
+    fun dismissCreateThreadDialog() {
+        localState.update { it.copy(showCreateDialog = false) }
+    }
+
+    fun createThread(title: String, message: String) {
+        if (localState.value.isCreatingThread) return
+        viewModelScope.launch {
+            localState.update { it.copy(isCreatingThread = true) }
+            try {
+                val created = interactionRepository.createThread(
+                    forumId = forumId,
+                    title = title,
+                    rawMessage = message,
+                )
+                localState.update {
+                    it.copy(
+                        isCreatingThread = false,
+                        showCreateDialog = false,
+                        createdThreadId = created.threadId,
+                        createdThreadTitle = title.trim(),
+                        snackbarMessage = "Đã tạo thớt mới thành công",
+                    )
+                }
+                if (created.threadId == null) {
+                    refresh()
+                }
+            } catch (e: Exception) {
+                localState.update {
+                    it.copy(
+                        isCreatingThread = false,
+                        snackbarMessage = "Tạo thớt thất bại: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumeCreatedThread() {
+        localState.update { it.copy(createdThreadId = null, createdThreadTitle = null) }
+    }
+
+    fun consumeSnackbar() {
+        localState.update { it.copy(snackbarMessage = null) }
     }
 }

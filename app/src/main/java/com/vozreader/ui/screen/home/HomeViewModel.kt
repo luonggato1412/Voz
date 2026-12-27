@@ -2,6 +2,7 @@ package com.vozreader.ui.screen.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
 import com.vozreader.domain.model.ForumCategory
 import com.vozreader.domain.model.Pagination
@@ -9,8 +10,10 @@ import com.vozreader.domain.model.ThreadItem
 import com.vozreader.domain.model.Visitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -37,10 +40,20 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
+    authRepository: AuthRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+    private val localState = MutableStateFlow(HomeUiState(visitor = authRepository.visitor.value))
+    val uiState: StateFlow<HomeUiState> = combine(
+        localState,
+        authRepository.visitor,
+    ) { state, visitor ->
+        state.copy(visitor = visitor)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = localState.value,
+    )
 
     private var hasLoadedWhatsNew = false
 
@@ -49,15 +62,15 @@ class HomeViewModel @Inject constructor(
     }
 
     fun selectTab(tab: HomeTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
-        if (tab == HomeTab.WHATS_NEW && !hasLoadedWhatsNew && !_uiState.value.isLoadingWhatsNew) {
+        localState.update { it.copy(selectedTab = tab) }
+        if (tab == HomeTab.WHATS_NEW && !hasLoadedWhatsNew && !localState.value.isLoadingWhatsNew) {
             loadWhatsNew(pageUrl = null, refresh = false)
         }
     }
 
     fun loadForums(refresh: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     isLoadingForums = !refresh && it.categories.isEmpty(),
                     isRefreshingForums = refresh,
@@ -66,17 +79,16 @@ class HomeViewModel @Inject constructor(
             }
             try {
                 val page = forumRepository.getForumList()
-                _uiState.update {
+                localState.update {
                     it.copy(
                         categories = page.categories,
-                        visitor = page.meta.visitor,
                         isLoadingForums = false,
                         isRefreshingForums = false,
                         forumsError = null,
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                localState.update {
                     it.copy(
                         isLoadingForums = false,
                         isRefreshingForums = false,
@@ -89,7 +101,7 @@ class HomeViewModel @Inject constructor(
 
     fun loadWhatsNew(pageUrl: String? = null, refresh: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     isLoadingWhatsNew = !refresh && (it.whatsNewThreads.isEmpty() || pageUrl != null),
                     isRefreshingWhatsNew = refresh,
@@ -99,18 +111,17 @@ class HomeViewModel @Inject constructor(
             try {
                 val page = forumRepository.getWhatsNewPosts(pageUrl = pageUrl)
                 hasLoadedWhatsNew = true
-                _uiState.update {
+                localState.update {
                     it.copy(
                         whatsNewThreads = page.stickyThreads + page.normalThreads,
                         whatsNewPagination = page.pagination,
-                        visitor = page.meta.visitor,
                         isLoadingWhatsNew = false,
                         isRefreshingWhatsNew = false,
                         whatsNewError = null,
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                localState.update {
                     it.copy(
                         isLoadingWhatsNew = false,
                         isRefreshingWhatsNew = false,
@@ -122,7 +133,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun navigateWhatsNewPage(targetPage: Int) {
-        val pagination = _uiState.value.whatsNewPagination
+        val pagination = localState.value.whatsNewPagination
         val url = when {
             targetPage > pagination.currentPage -> pagination.nextPageUrl
             targetPage < pagination.currentPage -> pagination.prevPageUrl

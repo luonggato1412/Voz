@@ -154,6 +154,8 @@ class ThreadDetailParser @Inject constructor(
             ?.takeIf { it.isNotEmpty() }
 
         val isReacted = article.selectFirst(".reaction--reacted, .has-reaction") != null
+        val canEdit = article.selectFirst(".actionBar-action--edit, a[href*='/edit']") != null
+        val canDelete = article.selectFirst(".actionBar-action--delete, a[href*='/delete']") != null
 
         return Post(
             id = postId,
@@ -174,6 +176,8 @@ class ThreadDetailParser @Inject constructor(
             reactionSummary = reactionSummary,
             isReacted = isReacted,
             permalink = permalink,
+            canEdit = canEdit,
+            canDelete = canDelete,
         )
     }
 

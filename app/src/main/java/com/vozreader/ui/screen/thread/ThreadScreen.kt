@@ -1,30 +1,51 @@
 package com.vozreader.ui.screen.thread
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.EmojiEmotions
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vozreader.ui.components.EmoticonPicker
 import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
@@ -48,8 +70,16 @@ fun ThreadScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showEmoticons by remember { mutableStateOf(false) }
 
-    // Scroll to anchor post (from /unread or #post-xxx) or top when page changes
+    LaunchedEffect(state.snackbarMessage) {
+        state.snackbarMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeSnackbar()
+        }
+    }
+
     LaunchedEffect(state.pagination.currentPage, state.posts, state.anchorPostId) {
         if (state.posts.isNotEmpty() && !state.isLoading) {
             val anchorIdx = state.anchorPostId?.let { targetId ->
@@ -64,6 +94,7 @@ fun ThreadScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -122,11 +153,107 @@ fun ThreadScreen(
             )
         },
         bottomBar = {
-            if (state.posts.isNotEmpty()) {
-                PaginationBar(
-                    pagination = state.pagination,
-                    onSelectPage = { page -> viewModel.loadPage(page = page, unread = false) },
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+            ) {
+                if (state.visitor.isLoggedIn && !state.isLocked && state.posts.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 2.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                            if (state.selectedMultiQuoteIds.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    AssistChip(
+                                        onClick = viewModel::insertMultiQuotes,
+                                        enabled = !state.isFetchingMultiQuote,
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled.FormatQuote,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                if (state.isFetchingMultiQuote) {
+                                                    "Đang lấy Multi-quote..."
+                                                } else {
+                                                    "Chèn Multi-quote (${state.selectedMultiQuoteIds.size})"
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(visible = showEmoticons) {
+                                EmoticonPicker(
+                                    emoticonsByPack = viewModel.emoticonsByPack,
+                                    onSelectEmoticon = viewModel::appendEmoticon,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { showEmoticons = !showEmoticons }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EmojiEmotions,
+                                        contentDescription = "Chọn emoticon",
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = state.replyDraft,
+                                    onValueChange = viewModel::updateReplyDraft,
+                                    placeholder = { Text("Trả lời nhanh...") },
+                                    maxLines = 4,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                if (state.isSendingReply) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    IconButton(
+                                        onClick = viewModel::sendReply,
+                                        enabled = state.replyDraft.isNotBlank(),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = "Gửi trả lời",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (state.posts.isNotEmpty()) {
+                    PaginationBar(
+                        pagination = state.pagination,
+                        onSelectPage = { page -> viewModel.loadPage(page = page, unread = false) },
+                    )
+                } else {
+                    Spacer(modifier = Modifier.navigationBarsPadding())
+                }
             }
         },
     ) { innerPadding ->
@@ -164,15 +291,103 @@ fun ThreadScreen(
                         items = state.posts,
                         key = { "post_${it.id}" },
                     ) { post ->
+                        val isOwnPost = state.visitor.isLoggedIn &&
+                            state.visitor.userId != null &&
+                            state.visitor.userId == post.author.userId
                         PostCard(
                             post = post,
                             onOpenImage = onOpenImage,
                             onOpenUrl = onOpenUrl,
                             isHighlighted = state.anchorPostId == post.id,
+                            isLoggedIn = state.visitor.isLoggedIn,
+                            isOwnPost = isOwnPost,
+                            isMultiQuoteSelected = state.selectedMultiQuoteIds.contains(post.id),
+                            onReact = { viewModel.reactToPost(post) },
+                            onQuote = if (!state.isLocked) {
+                                { viewModel.quotePost(post) }
+                            } else {
+                                null
+                            },
+                            onToggleMultiQuote = if (!state.isLocked) {
+                                { viewModel.toggleMultiQuote(post.id) }
+                            } else {
+                                null
+                            },
+                            onEdit = { viewModel.startEditPost(post) },
+                            onDelete = { viewModel.startDeletePost(post) },
                         )
                     }
                 }
             }
         }
+    }
+
+    state.editingPost?.let { postToEdit ->
+        var editedText by remember(postToEdit.id) {
+            mutableStateOf(viewModel.extractPlainPostText(postToEdit))
+        }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissEditPost,
+            title = { Text("Sửa bài viết #${postToEdit.numberInThread ?: postToEdit.id}") },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    label = { Text("Nội dung mới") },
+                    minLines = 3,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.submitEditPost(postToEdit, editedText) },
+                    enabled = editedText.isNotBlank() && !state.isMutatingPost,
+                ) {
+                    Text(if (state.isMutatingPost) "Đang lưu..." else "Lưu")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissEditPost) {
+                    Text("Hủy")
+                }
+            },
+        )
+    }
+
+    state.deletingPost?.let { postToDelete ->
+        var reason by remember(postToDelete.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissDeletePost,
+            title = { Text("Xóa bài viết #${postToDelete.numberInThread ?: postToDelete.id}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Bạn có chắc muốn xóa bài viết này không?")
+                    OutlinedTextField(
+                        value = reason,
+                        onValueChange = { reason = it },
+                        label = { Text("Lý do (không bắt buộc)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.confirmDeletePost(postToDelete, reason) },
+                    enabled = !state.isMutatingPost,
+                ) {
+                    Text(
+                        text = if (state.isMutatingPost) "Đang xóa..." else "Xóa",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissDeletePost) {
+                    Text("Hủy")
+                }
+            },
+        )
     }
 }

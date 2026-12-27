@@ -175,10 +175,10 @@ Voz/
 - [x] Màn hình **ThreadDetail**: Hiển thị bài viết đầy đủ BBCode, thanh chuyển trang nhanh (chọn số trang / đầu / cuối), xem ảnh toàn màn hình (`GalleryScreen` hỗ trợ zoom & lưu ảnh).
 
 ### Phase 4: Đăng nhập, 2FA & Tương tác
-- [ ] Luồng đăng nhập qua form native hoặc WebView nội bộ (hỗ trợ 2FA `/login/two-step`), đồng bộ phiên đăng nhập.
-- [ ] Trả lời bài viết (`/t/{id}/add-reply`) hỗ trợ quote đơn, multi-quote và chèn Emoticon từ `EmoticonPicker`.
-- [ ] Thả reaction (`/p/{id}/react`), tạo thớt mới (`/f/{id}/post-thread`), sửa/xóa bài của mình.
-- [ ] Màn hình **Alerts** (thông báo) và **Conversations** (đọc & trả lời inbox).
+- [x] Luồng đăng nhập qua form native hoặc WebView nội bộ (hỗ trợ 2FA `/login/two-step`), đồng bộ phiên đăng nhập.
+- [x] Trả lời bài viết (`/t/{id}/add-reply`) hỗ trợ quote đơn, multi-quote và chèn Emoticon từ `EmoticonPicker`.
+- [x] Thả reaction (`/p/{id}/react`), tạo thớt mới (`/f/{id}/post-thread`), sửa/xóa bài của mình.
+- [x] Màn hình **Alerts** (thông báo) và **Conversations** (đọc & trả lời inbox).
 
 ### Phase 5: Tính năng chuyên biệt cho người dùng VOZ
 - [ ] Chế độ **Chỉ xem bài chủ thớt (OP filter)** trong `ThreadDetail`.

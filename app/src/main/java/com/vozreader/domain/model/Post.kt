@@ -21,6 +21,8 @@ data class Post(
     val reactionSummary: String? = null,
     val isReacted: Boolean = false,
     val permalink: String? = null,
+    val canEdit: Boolean = false,
+    val canDelete: Boolean = false,
 )
 
 data class ThreadDetailPage(

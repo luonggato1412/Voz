@@ -21,8 +21,14 @@ import com.vozreader.data.network.UserAgentInterceptor
 import com.vozreader.data.network.UserAgentProvider
 import com.vozreader.data.network.VozClient
 import com.vozreader.data.network.WebViewCookieBridge
+import com.vozreader.data.repository.AuthRepository
+import com.vozreader.data.repository.DefaultAuthRepository
 import com.vozreader.data.repository.DefaultForumRepository
+import com.vozreader.data.repository.DefaultInboxRepository
+import com.vozreader.data.repository.DefaultInteractionRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.InboxRepository
+import com.vozreader.data.repository.InteractionRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -52,9 +58,27 @@ abstract class LocalBindingModule {
 
     @Binds
     @Singleton
+    abstract fun bindAuthRepository(
+        impl: DefaultAuthRepository,
+    ): AuthRepository
+
+    @Binds
+    @Singleton
     abstract fun bindForumRepository(
         impl: DefaultForumRepository,
     ): ForumRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindInteractionRepository(
+        impl: DefaultInteractionRepository,
+    ): InteractionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindInboxRepository(
+        impl: DefaultInboxRepository,
+    ): InboxRepository
 
     @Binds
     @Singleton

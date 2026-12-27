@@ -14,10 +14,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +57,9 @@ import com.vozreader.ui.components.ThreadItemRow
 fun HomeScreen(
     onOpenForum: (forumId: Long, title: String) -> Unit,
     onOpenThread: (threadId: Long, title: String, unread: Boolean) -> Unit,
+    onOpenAuth: () -> Unit,
+    onOpenAlerts: () -> Unit,
+    onOpenConversations: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -77,6 +85,47 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenAlerts) {
+                        BadgedBox(
+                            badge = {
+                                if (state.visitor.alertsUnread > 0) {
+                                    Badge {
+                                        Text(
+                                            text = if (state.visitor.alertsUnread > 99) "99+" else state.visitor.alertsUnread.toString(),
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Thông báo")
+                        }
+                    }
+                    IconButton(onClick = onOpenConversations) {
+                        BadgedBox(
+                            badge = {
+                                if (state.visitor.conversationsUnread > 0) {
+                                    Badge {
+                                        Text(
+                                            text = if (state.visitor.conversationsUnread > 99) "99+" else state.visitor.conversationsUnread.toString(),
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.Email, contentDescription = "Hộp thư")
+                        }
+                    }
+                    IconButton(onClick = onOpenAuth) {
+                        Icon(
+                            imageVector = Icons.Filled.AccountCircle,
+                            contentDescription = if (state.visitor.isLoggedIn) "Tài khoản" else "Đăng nhập",
+                            tint = if (state.visitor.isLoggedIn) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Filled.Settings,

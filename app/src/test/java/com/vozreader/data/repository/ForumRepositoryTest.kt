@@ -1,7 +1,13 @@
 package com.vozreader.data.repository
 
+import com.vozreader.data.local.CookieStorage
+import com.vozreader.data.local.CryptoManager
+import com.vozreader.data.local.DecryptResult
 import com.vozreader.data.network.CloudflareChallengeCoordinator
+import com.vozreader.data.network.CookieSyncManager
+import com.vozreader.data.network.PersistentCookieJar
 import com.vozreader.data.network.VozClient
+import com.vozreader.data.network.WebViewCookieBridge
 import com.vozreader.data.parser.BbCodeParser
 import com.vozreader.data.parser.FixtureLoader
 import com.vozreader.data.parser.ForumListParser
@@ -25,6 +31,7 @@ import org.junit.Test
 class ForumRepositoryTest {
 
     private lateinit var server: MockWebServer
+    private lateinit var authRepository: DefaultAuthRepository
     private lateinit var repository: DefaultForumRepository
 
     @Before
@@ -46,7 +53,29 @@ class ForumRepositoryTest {
             threadDetailParser = ThreadDetailParser(visitorParser, BbCodeParser()),
             bbCodeParser = BbCodeParser(),
         )
-        repository = DefaultForumRepository(client, htmlParser)
+        val cookieJar = PersistentCookieJar(
+            storage = object : CookieStorage {
+                override suspend fun readEncryptedPayload(): String? = null
+                override suspend fun writeEncryptedPayload(payload: String) = Unit
+                override suspend fun clear() = Unit
+            },
+            cryptoManager = object : CryptoManager {
+                override fun encrypt(plainText: String): String = plainText
+                override fun decrypt(payload: String): DecryptResult = DecryptResult.Success(payload)
+                override fun resetKey() = Unit
+            },
+        )
+        val cookieSync = CookieSyncManager(
+            cookieJar = cookieJar,
+            webViewBridge = object : WebViewCookieBridge {
+                override fun getCookie(url: String): String? = null
+                override fun setCookie(url: String, cookieHeader: String) = Unit
+                override fun removeAllCookies() = Unit
+                override fun flush() = Unit
+            },
+        )
+        authRepository = DefaultAuthRepository(client, htmlParser, cookieSync)
+        repository = DefaultForumRepository(client, htmlParser, authRepository)
     }
 
     @After

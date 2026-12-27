@@ -3,13 +3,21 @@ package com.vozreader.ui.screen.thread
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vozreader.data.local.EmoticonCatalog
+import com.vozreader.data.local.EmoticonItem
+import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.InteractionRepository
+import com.vozreader.domain.model.BbCodeBlock
 import com.vozreader.domain.model.Pagination
 import com.vozreader.domain.model.Post
+import com.vozreader.domain.model.Visitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -24,15 +32,27 @@ data class ThreadUiState(
     val isLocked: Boolean = false,
     val isWatched: Boolean = false,
     val anchorPostId: Long? = null,
+    val visitor: Visitor = Visitor(),
+    val replyDraft: String = "",
+    val selectedMultiQuoteIds: Set<Long> = emptySet(),
+    val isSendingReply: Boolean = false,
+    val isFetchingMultiQuote: Boolean = false,
+    val isMutatingPost: Boolean = false,
+    val editingPost: Post? = null,
+    val deletingPost: Post? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
+    val snackbarMessage: String? = null,
 )
 
 @HiltViewModel
 class ThreadViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val forumRepository: ForumRepository,
+    private val authRepository: AuthRepository,
+    private val interactionRepository: InteractionRepository,
+    emoticonCatalog: EmoticonCatalog,
 ) : ViewModel() {
 
     private val threadId: Long = checkNotNull(savedStateHandle.get<Long>("threadId"))
@@ -40,13 +60,26 @@ class ThreadViewModel @Inject constructor(
     private val openUnread: Boolean = savedStateHandle.get<Boolean>("unread") ?: false
     private val initialTitle: String = savedStateHandle.get<String>("title").orEmpty()
 
-    private val _uiState = MutableStateFlow(
+    val emoticonsByPack: Map<String, List<EmoticonItem>> = emoticonCatalog.emoticonsByPack
+
+    private val localState = MutableStateFlow(
         ThreadUiState(
             threadId = threadId,
             title = initialTitle.ifBlank { "Thớt #$threadId" },
+            visitor = authRepository.visitor.value,
         ),
     )
-    val uiState: StateFlow<ThreadUiState> = _uiState.asStateFlow()
+
+    val uiState: StateFlow<ThreadUiState> = combine(
+        localState,
+        authRepository.visitor,
+    ) { state, visitor ->
+        state.copy(visitor = visitor)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = localState.value,
+    )
 
     init {
         loadPage(page = initialPage, unread = openUnread, refresh = false)
@@ -55,7 +88,7 @@ class ThreadViewModel @Inject constructor(
     fun loadPage(page: Int, unread: Boolean = false, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
         viewModelScope.launch {
-            _uiState.update {
+            localState.update {
                 it.copy(
                     isLoading = !refresh,
                     isRefreshing = refresh,
@@ -68,7 +101,7 @@ class ThreadViewModel @Inject constructor(
                     page = targetPage,
                     unread = unread,
                 )
-                _uiState.update {
+                localState.update {
                     it.copy(
                         title = detail.title.ifBlank { it.title },
                         prefix = detail.prefix,
@@ -84,7 +117,7 @@ class ThreadViewModel @Inject constructor(
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update {
+                localState.update {
                     it.copy(
                         isLoading = false,
                         isRefreshing = false,
@@ -96,6 +129,224 @@ class ThreadViewModel @Inject constructor(
     }
 
     fun refresh() {
-        loadPage(page = _uiState.value.pagination.currentPage, unread = false, refresh = true)
+        loadPage(page = localState.value.pagination.currentPage, unread = false, refresh = true)
+    }
+
+    fun updateReplyDraft(text: String) {
+        localState.update { it.copy(replyDraft = text) }
+    }
+
+    fun appendEmoticon(code: String) {
+        localState.update { state ->
+            val sep = if (state.replyDraft.isEmpty() || state.replyDraft.endsWith(" ") || state.replyDraft.endsWith("\n")) {
+                ""
+            } else {
+                " "
+            }
+            state.copy(replyDraft = "${state.replyDraft}$sep$code ")
+        }
+    }
+
+    fun quotePost(post: Post) {
+        val snippet = extractPlainPostText(post)
+        val quoteTag = buildQuoteBbCode(post, snippet)
+        localState.update { state ->
+            val prefix = if (state.replyDraft.isBlank()) "" else "${state.replyDraft.trimEnd()}\n\n"
+            state.copy(replyDraft = "$prefix$quoteTag\n")
+        }
+    }
+
+    fun toggleMultiQuote(postId: Long) {
+        localState.update { state ->
+            val updated = state.selectedMultiQuoteIds.toMutableSet()
+            if (!updated.add(postId)) {
+                updated.remove(postId)
+            }
+            state.copy(selectedMultiQuoteIds = updated)
+        }
+    }
+
+    fun insertMultiQuotes() {
+        val ids = localState.value.selectedMultiQuoteIds.toList()
+        if (ids.isEmpty() || localState.value.isFetchingMultiQuote) return
+
+        viewModelScope.launch {
+            localState.update { it.copy(isFetchingMultiQuote = true) }
+            try {
+                val fetched = interactionRepository.fetchMultiQuote(
+                    threadId = threadId,
+                    postIds = ids,
+                    currentPage = localState.value.pagination.currentPage,
+                )
+                val inserted = fetched.ifBlank {
+                    // Fallback formatting from loaded posts if server returns empty quote payload
+                    val postMap = localState.value.posts.associateBy { it.id }
+                    ids.mapNotNull { id -> postMap[id]?.let { buildQuoteBbCode(it, extractPlainPostText(it)) } }
+                        .joinToString("\n\n")
+                }
+                localState.update { state ->
+                    val prefix = if (state.replyDraft.isBlank()) "" else "${state.replyDraft.trimEnd()}\n\n"
+                    state.copy(
+                        replyDraft = if (inserted.isNotBlank()) "$prefix$inserted\n" else state.replyDraft,
+                        selectedMultiQuoteIds = emptySet(),
+                        isFetchingMultiQuote = false,
+                        snackbarMessage = "Đã chèn ${ids.size} trích dẫn (Multi-quote)",
+                    )
+                }
+            } catch (e: Exception) {
+                localState.update {
+                    it.copy(
+                        isFetchingMultiQuote = false,
+                        snackbarMessage = "Lỗi lấy Multi-quote: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun sendReply() {
+        val draft = localState.value.replyDraft.trim()
+        if (draft.isEmpty() || localState.value.isSendingReply) return
+
+        viewModelScope.launch {
+            localState.update { it.copy(isSendingReply = true) }
+            try {
+                interactionRepository.replyToThread(
+                    threadId = threadId,
+                    rawMessage = draft,
+                    currentPage = localState.value.pagination.currentPage,
+                )
+                localState.update {
+                    it.copy(
+                        replyDraft = "",
+                        selectedMultiQuoteIds = emptySet(),
+                        isSendingReply = false,
+                        snackbarMessage = "Đã gửi trả lời thành công",
+                    )
+                }
+                loadPage(page = localState.value.pagination.totalPages.coerceAtLeast(1), unread = false, refresh = true)
+            } catch (e: Exception) {
+                localState.update {
+                    it.copy(
+                        isSendingReply = false,
+                        snackbarMessage = "Gửi trả lời thất bại: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun reactToPost(post: Post) {
+        viewModelScope.launch {
+            try {
+                val result = interactionRepository.reactToPost(
+                    postId = post.id,
+                    reactionId = 1,
+                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                )
+                localState.update { state ->
+                    val updatedPosts = state.posts.map { p ->
+                        if (p.id == post.id) p.copy(isReacted = result.reacted) else p
+                    }
+                    state.copy(
+                        posts = updatedPosts,
+                        snackbarMessage = result.message
+                            ?: if (result.reacted) "Đã thả reaction bài #${post.numberInThread ?: post.id}" else "Đã bỏ reaction",
+                    )
+                }
+            } catch (e: Exception) {
+                localState.update { it.copy(snackbarMessage = "Thả reaction thất bại: ${e.message}") }
+            }
+        }
+    }
+
+    fun startEditPost(post: Post) {
+        localState.update { it.copy(editingPost = post) }
+    }
+
+    fun dismissEditPost() {
+        localState.update { it.copy(editingPost = null) }
+    }
+
+    fun submitEditPost(post: Post, newContent: String) {
+        if (localState.value.isMutatingPost) return
+        viewModelScope.launch {
+            localState.update { it.copy(isMutatingPost = true) }
+            try {
+                interactionRepository.editPost(
+                    postId = post.id,
+                    rawMessage = newContent,
+                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                )
+                localState.update {
+                    it.copy(
+                        isMutatingPost = false,
+                        editingPost = null,
+                        snackbarMessage = "Đã cập nhật bài viết",
+                    )
+                }
+                refresh()
+            } catch (e: Exception) {
+                localState.update {
+                    it.copy(
+                        isMutatingPost = false,
+                        snackbarMessage = "Sửa bài thất bại: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun startDeletePost(post: Post) {
+        localState.update { it.copy(deletingPost = post) }
+    }
+
+    fun dismissDeletePost() {
+        localState.update { it.copy(deletingPost = null) }
+    }
+
+    fun confirmDeletePost(post: Post, reason: String) {
+        if (localState.value.isMutatingPost) return
+        viewModelScope.launch {
+            localState.update { it.copy(isMutatingPost = true) }
+            try {
+                interactionRepository.deletePost(
+                    postId = post.id,
+                    reason = reason,
+                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                )
+                localState.update {
+                    it.copy(
+                        isMutatingPost = false,
+                        deletingPost = null,
+                        snackbarMessage = "Đã xóa bài viết",
+                    )
+                }
+                refresh()
+            } catch (e: Exception) {
+                localState.update {
+                    it.copy(
+                        isMutatingPost = false,
+                        snackbarMessage = "Xóa bài thất bại: ${e.message}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumeSnackbar() {
+        localState.update { it.copy(snackbarMessage = null) }
+    }
+
+    fun extractPlainPostText(post: Post): String {
+        return post.contentBlocks
+            .filterIsInstance<BbCodeBlock.TextBlock>()
+            .joinToString("\n") { it.plainText() }
+            .trim()
+    }
+
+    private fun buildQuoteBbCode(post: Post, body: String): String {
+        val memberPart = post.author.userId?.let { ", member: $it" }.orEmpty()
+        return "[QUOTE=\"${post.author.username}, post: ${post.id}$memberPart\"]$body[/QUOTE]"
     }
 }

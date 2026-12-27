@@ -35,6 +35,7 @@ interface ForumRepository {
 class DefaultForumRepository @Inject constructor(
     private val vozClient: VozClient,
     private val htmlParser: VozHtmlParser,
+    private val authRepository: AuthRepository,
 ) : ForumRepository {
 
     private val _lastPageMeta = MutableStateFlow(PageMeta())
@@ -46,7 +47,7 @@ class DefaultForumRepository @Inject constructor(
         val parsed = withContext(Dispatchers.Default) {
             htmlParser.parseForumList(response.body, finalUrl = response.finalUrl)
         }
-        _lastPageMeta.value = parsed.meta
+        recordMeta(parsed.meta)
         return parsed
     }
 
@@ -57,7 +58,7 @@ class DefaultForumRepository @Inject constructor(
         val parsed = withContext(Dispatchers.Default) {
             htmlParser.parseThreadList(response.body, finalUrl = response.finalUrl)
         }
-        _lastPageMeta.value = parsed.meta
+        recordMeta(parsed.meta)
         return parsed
     }
 
@@ -68,7 +69,7 @@ class DefaultForumRepository @Inject constructor(
         val parsed = withContext(Dispatchers.Default) {
             htmlParser.parseThreadList(response.body, finalUrl = response.finalUrl)
         }
-        _lastPageMeta.value = parsed.meta
+        recordMeta(parsed.meta)
         return parsed
     }
 
@@ -87,8 +88,13 @@ class DefaultForumRepository @Inject constructor(
         val parsed = withContext(Dispatchers.Default) {
             htmlParser.parseThreadDetail(response.body, finalUrl = response.finalUrl)
         }
-        _lastPageMeta.value = parsed.meta
+        recordMeta(parsed.meta)
         return parsed
+    }
+
+    private fun recordMeta(meta: PageMeta) {
+        _lastPageMeta.value = meta
+        authRepository.updateFromPageMeta(meta)
     }
 
     private fun ensureSuccess(statusCode: Int) {
