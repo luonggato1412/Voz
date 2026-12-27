@@ -19,6 +19,8 @@ data class ThreadItem(
     val isStarred: Boolean = false,
     val isUnread: Boolean = false,
     val lastPage: Int = 1,
+    val forumId: Long? = null,
+    val forumName: String? = null,
 )
 
 data class ThreadListPage(

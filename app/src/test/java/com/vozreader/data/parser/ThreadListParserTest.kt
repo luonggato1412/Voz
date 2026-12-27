@@ -75,4 +75,31 @@ class ThreadListParserTest {
         assertFalse(plainThread.isUnread)
         assertEquals(1, plainThread.lastPage)
     }
+
+    @Test
+    fun parsesWhatsNewPostsWithPerItemForumInfoAndNextPageUrl() {
+        val html = FixtureLoader.load("whats_new_posts.html")
+        val page = parser.parse(html, finalUrl = "https://voz.vn/whats-new/posts/991122/")
+
+        assertNull(page.forumId)
+        assertEquals("New posts", page.forumTitle)
+        assertEquals(1, page.pagination.currentPage)
+        assertEquals(10, page.pagination.totalPages)
+        assertEquals("https://voz.vn/whats-new/posts/991122/page-2", page.pagination.nextPageUrl)
+        assertNull(page.pagination.prevPageUrl)
+
+        assertEquals(2, page.normalThreads.size)
+
+        val first = page.normalThreads[0]
+        assertEquals(777001L, first.id)
+        assertEquals(24L, first.forumId)
+        assertEquals("Tư vấn cấu hình", first.forumName)
+        assertEquals("Tư vấn", first.prefix)
+        assertTrue(first.isUnread)
+
+        val second = page.normalThreads[1]
+        assertEquals(777002L, second.id)
+        assertEquals(34L, second.forumId)
+        assertEquals("Ẩm thực - Du lịch", second.forumName)
+    }
 }

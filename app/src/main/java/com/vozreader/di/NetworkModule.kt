@@ -2,8 +2,10 @@ package com.vozreader.di
 
 import com.vozreader.BuildConfig
 import com.vozreader.data.local.AndroidKeystoreCryptoManager
+import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.local.CookieStorage
 import com.vozreader.data.local.CryptoManager
+import com.vozreader.data.local.DataStoreAppearancePreferencesRepository
 import com.vozreader.data.local.DataStoreCookieStorage
 import com.vozreader.data.local.DataStoreNetworkPreferencesRepository
 import com.vozreader.data.local.NetworkPreferencesRepository
@@ -19,6 +21,8 @@ import com.vozreader.data.network.UserAgentInterceptor
 import com.vozreader.data.network.UserAgentProvider
 import com.vozreader.data.network.VozClient
 import com.vozreader.data.network.WebViewCookieBridge
+import com.vozreader.data.repository.DefaultForumRepository
+import com.vozreader.data.repository.ForumRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -39,6 +43,18 @@ abstract class LocalBindingModule {
     abstract fun bindNetworkPreferencesRepository(
         impl: DataStoreNetworkPreferencesRepository,
     ): NetworkPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAppearancePreferencesRepository(
+        impl: DataStoreAppearancePreferencesRepository,
+    ): AppearancePreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindForumRepository(
+        impl: DefaultForumRepository,
+    ): ForumRepository
 
     @Binds
     @Singleton

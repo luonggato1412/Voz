@@ -125,6 +125,10 @@ class ThreadListParser @Inject constructor(
             .mapNotNull { it.text().trim().replace(",", "").toIntOrNull() }
         val lastPage = pageJumpNumbers.maxOrNull()?.coerceAtLeast(1) ?: 1
 
+        val itemForumLink = itemEl.selectFirst(".structItem-parts a[href*='/f/']")
+        val itemForumId = XenForoUrlResolver.extractForumId(itemForumLink?.attr("href"))
+        val itemForumName = itemForumLink?.text()?.trim()?.takeIf { it.isNotEmpty() }
+
         return ThreadItem(
             id = threadId,
             title = title,
@@ -144,6 +148,8 @@ class ThreadListParser @Inject constructor(
             isStarred = isStarred,
             isUnread = isUnread,
             lastPage = lastPage,
+            forumId = itemForumId,
+            forumName = itemForumName,
         )
     }
 }

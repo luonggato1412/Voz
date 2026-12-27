@@ -122,14 +122,21 @@ class VisitorParser @Inject constructor() {
         val maxFromLinks = pageNumbers.maxOrNull() ?: currentPage
         val totalPages = maxOf(currentPage, maxFromLinks, 1)
 
-        val hasNext = pageNav.selectFirst(".pageNav-jump--next") != null || currentPage < totalPages
-        val hasPrev = pageNav.selectFirst(".pageNav-jump--prev") != null || currentPage > 1
+        val nextLink = pageNav.selectFirst(".pageNav-jump--next")
+        val prevLink = pageNav.selectFirst(".pageNav-jump--prev")
+        val nextPageUrl = XenForoUrlResolver.resolveUrl(nextLink?.attr("href"))
+        val prevPageUrl = XenForoUrlResolver.resolveUrl(prevLink?.attr("href"))
+
+        val hasNext = nextLink != null || currentPage < totalPages
+        val hasPrev = prevLink != null || currentPage > 1
 
         return Pagination(
             currentPage = currentPage,
             totalPages = totalPages,
             hasNext = hasNext,
             hasPrev = hasPrev,
+            nextPageUrl = nextPageUrl,
+            prevPageUrl = prevPageUrl,
         )
     }
 

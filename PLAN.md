@@ -169,10 +169,10 @@ Voz/
 - [x] Viết Unit Test kiểm chứng parser với các file HTML mẫu trong `src/test/resources/fixtures/`.
 
 ### Phase 3: Giao diện MVP Chỉ đọc
-- [ ] Thiết lập Material 3 Theme (Light, Dark, AMOLED Black) và điều chỉnh cỡ chữ động.
-- [ ] Màn hình **Home / Forums**: Danh sách chuyên mục, tab *Bài mới* (`/whats-new/posts/`).
-- [ ] Màn hình **ForumThreads**: Danh sách thớt có phân trang (Paging 3 hoặc load-more mượt), phân biệt thớt ghim/khóa.
-- [ ] Màn hình **ThreadDetail**: Hiển thị bài viết đầy đủ BBCode, thanh chuyển trang nhanh (chọn số trang / đầu / cuối), xem ảnh toàn màn hình (`GalleryScreen` hỗ trợ zoom & lưu ảnh).
+- [x] Thiết lập Material 3 Theme (Light, Dark, AMOLED Black) và điều chỉnh cỡ chữ động.
+- [x] Màn hình **Home / Forums**: Danh sách chuyên mục, tab *Bài mới* (`/whats-new/posts/`).
+- [x] Màn hình **ForumThreads**: Danh sách thớt có phân trang (Paging 3 hoặc load-more mượt), phân biệt thớt ghim/khóa.
+- [x] Màn hình **ThreadDetail**: Hiển thị bài viết đầy đủ BBCode, thanh chuyển trang nhanh (chọn số trang / đầu / cuối), xem ảnh toàn màn hình (`GalleryScreen` hỗ trợ zoom & lưu ảnh).
 
 ### Phase 4: Đăng nhập, 2FA & Tương tác
 - [ ] Luồng đăng nhập qua form native hoặc WebView nội bộ (hỗ trợ 2FA `/login/two-step`), đồng bộ phiên đăng nhập.

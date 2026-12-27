@@ -20,4 +20,6 @@ data class Pagination(
     val totalPages: Int = 1,
     val hasNext: Boolean = currentPage < totalPages,
     val hasPrev: Boolean = currentPage > 1,
+    val nextPageUrl: String? = null,
+    val prevPageUrl: String? = null,
 )

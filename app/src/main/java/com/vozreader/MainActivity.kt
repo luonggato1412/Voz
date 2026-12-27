@@ -7,11 +7,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.network.CloudflareChallengeCoordinator
 import com.vozreader.data.network.CookieSyncManager
 import com.vozreader.data.network.UserAgentProvider
 import com.vozreader.ui.components.CloudflareWebViewDialog
-import com.vozreader.ui.screen.diagnostics.NetworkDiagnosticsScreen
+import com.vozreader.ui.navigation.AppNavHost
 import com.vozreader.ui.theme.VozReaderTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -19,6 +20,9 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var appearancePreferences: AppearancePreferencesRepository
 
     @Inject
     lateinit var challengeCoordinator: CloudflareChallengeCoordinator
@@ -34,11 +38,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            VozReaderTheme {
-                val activeChallenge by challengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
-                val scope = rememberCoroutineScope()
+            val appearance by appearancePreferences.appearanceSettings.collectAsStateWithLifecycle()
+            val activeChallenge by challengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
 
-                NetworkDiagnosticsScreen()
+            VozReaderTheme(
+                themeMode = appearance.themeMode,
+                fontScale = appearance.fontScale,
+            ) {
+                AppNavHost()
 
                 activeChallenge?.let { request ->
                     CloudflareWebViewDialog(
