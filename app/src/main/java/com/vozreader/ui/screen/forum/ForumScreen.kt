@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -67,6 +69,7 @@ import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
 import com.vozreader.ui.components.NavyPaginationStrip
 import com.vozreader.ui.components.PageJumpDialog
+import com.vozreader.ui.components.SwipePageContainer
 import com.vozreader.ui.components.ThreadItemRow
 import com.vozreader.ui.theme.LocalVozColors
 import kotlinx.coroutines.launch
@@ -275,12 +278,16 @@ fun ForumScreen(
                 modifier = Modifier.padding(innerPadding),
             )
 
-            else -> PullToRefreshBox(
+            else -> SwipePageContainer(
+                pagination = state.pagination,
+                onPrevPage = { viewModel.loadPage(state.pagination.currentPage - 1) },
+                onNextPage = { viewModel.loadPage(state.pagination.currentPage + 1) },
+                modifier = Modifier.padding(innerPadding),
+            ) {
+            PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
                     state = listState,
@@ -380,6 +387,15 @@ fun ForumScreen(
                             )
                         }
                     }
+                }
+            }
+                if (state.isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter),
+                    )
                 }
             }
         }

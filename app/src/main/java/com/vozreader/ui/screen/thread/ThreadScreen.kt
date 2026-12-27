@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -64,6 +66,7 @@ import com.vozreader.ui.components.LoadingView
 import com.vozreader.ui.components.LocalPauseAnimatedImages
 import com.vozreader.ui.components.NavyPaginationStrip
 import com.vozreader.ui.components.PostCard
+import com.vozreader.ui.components.SwipePageContainer
 import com.vozreader.ui.theme.LocalVozColors
 import androidx.compose.material3.TopAppBarDefaults
 
@@ -308,12 +311,16 @@ fun ThreadScreen(
                 modifier = Modifier.padding(innerPadding),
             )
 
-            else -> PullToRefreshBox(
+            else -> SwipePageContainer(
+                pagination = state.pagination,
+                onPrevPage = { viewModel.loadPage(page = state.pagination.currentPage - 1, unread = false) },
+                onNextPage = { viewModel.loadPage(page = state.pagination.currentPage + 1, unread = false) },
+                modifier = Modifier.padding(innerPadding),
+            ) {
+            PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 CompositionLocalProvider(
                     LocalPauseAnimatedImages provides listState.isScrollInProgress,
@@ -408,6 +415,15 @@ fun ThreadScreen(
                             }
                         }
                     }
+                }
+            }
+                if (state.isLoading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter),
+                    )
                 }
             }
         }

@@ -102,13 +102,16 @@ class ThreadViewModel @Inject constructor(
         initialValue = localState.value,
     )
 
+    private var loadPageJob: kotlinx.coroutines.Job? = null
+
     init {
         loadPage(page = initialPage, unread = openUnread, refresh = false)
     }
 
     fun loadPage(page: Int, unread: Boolean = false, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
-        viewModelScope.launch {
+        loadPageJob?.cancel()
+        loadPageJob = viewModelScope.launch {
             localState.update {
                 it.copy(
                     isLoading = !refresh,
@@ -145,6 +148,8 @@ class ThreadViewModel @Inject constructor(
                     lastPage = detail.pagination.currentPage,
                     lastPostId = detail.anchorPostId ?: detail.posts.lastOrNull()?.id,
                 )
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 localState.update {
                     it.copy(

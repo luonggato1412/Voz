@@ -99,13 +99,16 @@ class ForumViewModel @Inject constructor(
         initialValue = localState.value,
     )
 
+    private var loadPageJob: kotlinx.coroutines.Job? = null
+
     init {
         loadPage(page = 1, refresh = false)
     }
 
     fun loadPage(page: Int, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
-        viewModelScope.launch {
+        loadPageJob?.cancel()
+        loadPageJob = viewModelScope.launch {
             localState.update {
                 it.copy(
                     isLoading = !refresh,
@@ -127,6 +130,8 @@ class ForumViewModel @Inject constructor(
                         error = null,
                     )
                 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 localState.update {
                     it.copy(
