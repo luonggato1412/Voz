@@ -53,8 +53,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +92,7 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showEmoticons by remember { mutableStateOf(false) }
+    var lastHandledScrollEventId by rememberSaveable { mutableLongStateOf(0L) }
 
     LaunchedEffect(state.snackbarMessage) {
         state.snackbarMessage?.let { msg ->
@@ -98,8 +101,12 @@ fun ThreadScreen(
         }
     }
 
-    LaunchedEffect(state.pagination.currentPage, state.visiblePosts, state.anchorPostId) {
-        if (state.visiblePosts.isNotEmpty() && !state.isLoading) {
+    LaunchedEffect(state.scrollEventId) {
+        if (state.scrollEventId > 0L &&
+            state.scrollEventId != lastHandledScrollEventId &&
+            state.visiblePosts.isNotEmpty()
+        ) {
+            lastHandledScrollEventId = state.scrollEventId
             val anchorIdx = state.anchorPostId?.let { targetId ->
                 state.visiblePosts.indexOfFirst { it.id == targetId }
             } ?: -1

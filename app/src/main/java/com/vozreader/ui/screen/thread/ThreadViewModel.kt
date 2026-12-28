@@ -39,6 +39,7 @@ data class ThreadUiState(
     val isLocked: Boolean = false,
     val isWatched: Boolean = false,
     val anchorPostId: Long? = null,
+    val scrollEventId: Long = 0L,
     val visitor: Visitor = Visitor(),
     val replyDraft: String = "",
     val selectedMultiQuoteIds: Set<Long> = emptySet(),
@@ -118,6 +119,7 @@ class ThreadViewModel @Inject constructor(
     fun loadPage(page: Int, unread: Boolean = false, refresh: Boolean = false) {
         val targetPage = page.coerceAtLeast(1)
         val previousPage = localState.value.pagination.currentPage
+        val hadPostsBefore = localState.value.posts.isNotEmpty()
         val movingForward = unread || targetPage >= previousPage
 
         loadPageJob?.cancel()
@@ -128,6 +130,7 @@ class ThreadViewModel @Inject constructor(
         } else if (!unread) {
             forumRepository.getCachedThreadDetail(threadId = threadId, page = targetPage)?.let { cached ->
                 val resolvedTitle = cached.title.ifBlank { localState.value.title }
+                val shouldScroll = !hadPostsBefore || cached.pagination.currentPage != previousPage
                 localState.update {
                     it.copy(
                         title = resolvedTitle,
@@ -139,6 +142,7 @@ class ThreadViewModel @Inject constructor(
                         isLocked = cached.isLocked,
                         isWatched = cached.isWatched,
                         anchorPostId = cached.anchorPostId,
+                        scrollEventId = if (shouldScroll) it.scrollEventId + 1L else it.scrollEventId,
                         isLoading = false,
                         isRefreshing = false,
                         error = null,
@@ -178,6 +182,7 @@ class ThreadViewModel @Inject constructor(
                     forceRefresh = refresh,
                 )
                 val resolvedTitle = detail.title.ifBlank { localState.value.title }
+                val shouldScroll = !hadPostsBefore || unread || detail.pagination.currentPage != previousPage
                 localState.update {
                     it.copy(
                         title = resolvedTitle,
@@ -189,6 +194,7 @@ class ThreadViewModel @Inject constructor(
                         isLocked = detail.isLocked,
                         isWatched = detail.isWatched,
                         anchorPostId = detail.anchorPostId,
+                        scrollEventId = if (shouldScroll) it.scrollEventId + 1L else it.scrollEventId,
                         isLoading = false,
                         isRefreshing = false,
                         error = null,
