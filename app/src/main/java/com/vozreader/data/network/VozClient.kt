@@ -15,7 +15,10 @@ data class VozHttpResponse(
     val statusCode: Int,
     val body: String,
     val headers: Map<String, List<String>>,
-)
+) {
+    fun headerIgnoreCase(name: String): String? =
+        headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+}
 
 /**
  * High-level XenForo 2 HTTP client wrapping [OkHttpClient].
@@ -47,8 +50,22 @@ class VozClient(
             .url(url)
             .get()
 
+        requestBuilder.header("Sec-Fetch-Site", "same-origin")
         if (ajaxJson) {
             requestBuilder.header(VozEndpoints.HEADER_X_REQUESTED_WITH, VozEndpoints.VALUE_XML_HTTP_REQUEST)
+            requestBuilder.header("Accept", ACCEPT_AJAX_JSON)
+            requestBuilder.header("Sec-Fetch-Mode", "cors")
+            requestBuilder.header("Sec-Fetch-Dest", "empty")
+            if (!requestUri.isNullOrBlank()) {
+                requestBuilder.header(
+                    "Referer",
+                    resolveUrl(requestUri, ajaxJson = false, xfToken = null, requestUri = null),
+                )
+            }
+        } else {
+            requestBuilder.header("Accept", ACCEPT_HTML_DOCUMENT)
+            requestBuilder.header("Sec-Fetch-Mode", "navigate")
+            requestBuilder.header("Sec-Fetch-Dest", "document")
         }
         headers.forEach { (k, v) -> requestBuilder.header(k, v) }
 
@@ -100,9 +117,16 @@ class VozClient(
         }
         requestBuilder.header("Referer", referer)
 
+        requestBuilder.header("Sec-Fetch-Site", "same-origin")
         if (ajaxJson) {
             requestBuilder.header(VozEndpoints.HEADER_X_REQUESTED_WITH, VozEndpoints.VALUE_XML_HTTP_REQUEST)
-            requestBuilder.header("Accept", "application/json, text/javascript, */*; q=0.01")
+            requestBuilder.header("Accept", ACCEPT_AJAX_JSON)
+            requestBuilder.header("Sec-Fetch-Mode", "cors")
+            requestBuilder.header("Sec-Fetch-Dest", "empty")
+        } else {
+            requestBuilder.header("Accept", ACCEPT_HTML_DOCUMENT)
+            requestBuilder.header("Sec-Fetch-Mode", "navigate")
+            requestBuilder.header("Sec-Fetch-Dest", "document")
         }
         headers.forEach { (k, v) -> requestBuilder.header(k, v) }
 
@@ -250,5 +274,8 @@ class VozClient(
         const val PARAM_XF_RESPONSE_TYPE = "_xfResponseType"
         const val PARAM_XF_WITH_DATA = "_xfWithData"
         const val PARAM_XF_REQUEST_URI = "_xfRequestUri"
+
+        private const val ACCEPT_AJAX_JSON = "application/json, text/javascript, */*; q=0.01"
+        private const val ACCEPT_HTML_DOCUMENT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     }
 }

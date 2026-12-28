@@ -244,11 +244,14 @@ class ThreadDetailParser @Inject constructor(
         val reactionsUrl = XenForoUrlResolver.resolveUrl(reactionsLink?.attr("href"))
         val reactions = parseReactionsFromBar(reactionsBar)
 
-        val reactLinkEl = article.selectFirst(
+        val reactLinkEl = article.select(
             ".actionBar a[href*='/react'], " +
                 "a.actionBar-action--reaction[href], " +
                 "a.reaction[href*='/react']",
-        )
+        ).firstOrNull { el ->
+            val path = el.attr("href").substringBefore('?').substringBefore('#').trimEnd('/')
+            path.endsWith("/react")
+        }
         val reactUrl = normalizeReactBaseUrl(XenForoUrlResolver.resolveUrl(reactLinkEl?.attr("href")))
 
         val activeReactionEl = article.selectFirst(

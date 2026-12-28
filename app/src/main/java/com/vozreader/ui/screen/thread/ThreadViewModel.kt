@@ -35,6 +35,7 @@ data class ThreadUiState(
     val onlyOpFilter: Boolean = false,
     val isBookmarked: Boolean = false,
     val pagination: Pagination = Pagination(),
+    val currentPagePath: String? = null,
     val isLocked: Boolean = false,
     val isWatched: Boolean = false,
     val anchorPostId: Long? = null,
@@ -134,6 +135,7 @@ class ThreadViewModel @Inject constructor(
                         forumTitle = cached.forumTitle,
                         posts = cached.posts,
                         pagination = cached.pagination,
+                        currentPagePath = extractRequestPath(cached.meta.finalUrl) ?: it.currentPagePath,
                         isLocked = cached.isLocked,
                         isWatched = cached.isWatched,
                         anchorPostId = cached.anchorPostId,
@@ -183,6 +185,7 @@ class ThreadViewModel @Inject constructor(
                         forumTitle = detail.forumTitle,
                         posts = detail.posts,
                         pagination = detail.pagination,
+                        currentPagePath = extractRequestPath(detail.meta.finalUrl) ?: it.currentPagePath,
                         isLocked = detail.isLocked,
                         isWatched = detail.isWatched,
                         anchorPostId = detail.anchorPostId,
@@ -364,6 +367,7 @@ class ThreadViewModel @Inject constructor(
                     threadId = threadId,
                     rawMessage = draft,
                     currentPage = localState.value.pagination.currentPage,
+                    requestUri = currentRequestUri(),
                 )
                 localState.update {
                     it.copy(
@@ -391,7 +395,7 @@ class ThreadViewModel @Inject constructor(
                 val result = interactionRepository.reactToPost(
                     postId = post.id,
                     reactionId = reactionId,
-                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                    requestUri = currentRequestUri(),
                     reactUrl = post.reactUrl,
                 )
                 val updatedFragmentHtml = result.response.html?.content?.takeIf { it.isNotBlank() }
@@ -495,7 +499,7 @@ class ThreadViewModel @Inject constructor(
                 interactionRepository.editPost(
                     postId = post.id,
                     rawMessage = newContent,
-                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                    requestUri = currentRequestUri(),
                 )
                 localState.update {
                     it.copy(
@@ -532,7 +536,7 @@ class ThreadViewModel @Inject constructor(
                 interactionRepository.deletePost(
                     postId = post.id,
                     reason = reason,
-                    requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                    requestUri = currentRequestUri(),
                 )
                 localState.update {
                     it.copy(
@@ -567,5 +571,21 @@ class ThreadViewModel @Inject constructor(
     private fun buildQuoteBbCode(post: Post, body: String): String {
         val memberPart = post.author.userId?.let { ", member: $it" }.orEmpty()
         return "[QUOTE=\"${post.author.username}, post: ${post.id}$memberPart\"]$body[/QUOTE]"
+    }
+
+    private fun currentRequestUri(): String {
+        localState.value.currentPagePath?.takeIf { it.startsWith("/") }?.let { return it }
+        val page = localState.value.pagination.currentPage
+        return if (page <= 1) "/t/$threadId/" else "/t/$threadId/page-$page"
+    }
+
+    private fun extractRequestPath(finalUrl: String?): String? {
+        val raw = finalUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            val uri = java.net.URI(raw)
+            val path = uri.rawPath?.takeIf { it.startsWith("/") } ?: return null
+            val query = uri.rawQuery?.takeIf { it.isNotEmpty() }
+            if (query != null) "$path?$query" else path
+        }.getOrNull()
     }
 }

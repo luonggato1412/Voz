@@ -27,6 +27,7 @@ interface InteractionRepository {
         threadId: Long,
         rawMessage: String,
         currentPage: Int = 1,
+        requestUri: String? = null,
     ): XenForoResponse
 
     suspend fun fetchMultiQuote(
@@ -73,13 +74,15 @@ class DefaultInteractionRepository @Inject constructor(
         threadId: Long,
         rawMessage: String,
         currentPage: Int,
+        requestUri: String?,
     ): XenForoResponse {
         val message = rawMessage.trim()
         if (message.isEmpty()) {
             throw VozException.ForumError(listOf("Nội dung trả lời không được để trống"))
         }
         val token = authRepository.requireCsrfToken()
-        val requestUri = if (currentPage <= 1) "/t/$threadId/" else "/t/$threadId/page-$currentPage"
+        val resolvedRequestUri = requestUri?.takeIf { it.isNotBlank() }
+            ?: if (currentPage <= 1) "/t/$threadId/" else "/t/$threadId/page-$currentPage"
 
         val httpResponse = vozClient.postForm(
             pathOrUrl = "/t/$threadId/add-reply",
@@ -89,9 +92,9 @@ class DefaultInteractionRepository @Inject constructor(
             ),
             ajaxJson = true,
             xfToken = token,
-            requestUri = requestUri,
+            requestUri = resolvedRequestUri,
         )
-        return parseAndSync(httpResponse.body, httpResponse.statusCode)
+        return parseAndSync(httpResponse)
     }
 
     override suspend fun fetchMultiQuote(
@@ -118,7 +121,7 @@ class DefaultInteractionRepository @Inject constructor(
             xfToken = token,
             requestUri = requestUri,
         )
-        val parsed = parseAndSync(httpResponse.body, httpResponse.statusCode)
+        val parsed = parseAndSync(httpResponse)
 
         val directQuote = parsed.quote?.takeIf { it.isNotBlank() }
         if (directQuote != null) return directQuote
@@ -161,7 +164,7 @@ class DefaultInteractionRepository @Inject constructor(
             xfToken = token,
             requestUri = "/f/$forumId/",
         )
-        val parsed = parseAndSync(httpResponse.body, httpResponse.statusCode)
+        val parsed = parseAndSync(httpResponse)
         val redirectUrl = parsed.redirect ?: httpResponse.finalUrl
         val createdThreadId = XenForoUrlResolver.extractThreadId(redirectUrl)
         return CreateThreadResult(
@@ -200,13 +203,13 @@ class DefaultInteractionRepository @Inject constructor(
         }
 
         val parsed = try {
-            parseAndSync(httpResponse.body, httpResponse.statusCode)
+            parseAndSync(httpResponse)
         } catch (err: VozException.ForumError) {
             if (isSecurityTokenError(err)) {
                 authRepository.refreshSession()
                 val freshToken = authRepository.requireCsrfToken()
                 val retried = sendReactPost(primaryBase, reactionId, freshToken, requestUri)
-                parseAndSync(retried.body, retried.statusCode)
+                parseAndSync(retried)
             } else {
                 throw err
             }
@@ -233,7 +236,7 @@ class DefaultInteractionRepository @Inject constructor(
         requestUri: String,
     ) = vozClient.postForm(
         pathOrUrl = "$basePathOrUrl?reaction_id=$reactionId",
-        formFields = mapOf("reaction_id" to reactionId.toString()),
+        formFields = emptyMap(),
         ajaxJson = true,
         xfToken = token,
         requestUri = requestUri,
@@ -266,7 +269,7 @@ class DefaultInteractionRepository @Inject constructor(
             xfToken = token,
             requestUri = requestUri,
         )
-        return parseAndSync(httpResponse.body, httpResponse.statusCode)
+        return parseAndSync(httpResponse)
     }
 
     override suspend fun deletePost(
@@ -285,17 +288,35 @@ class DefaultInteractionRepository @Inject constructor(
             xfToken = token,
             requestUri = requestUri,
         )
-        return parseAndSync(httpResponse.body, httpResponse.statusCode)
+        return parseAndSync(httpResponse)
     }
 
-    private fun parseAndSync(body: String, statusCode: Int): XenForoResponse {
+    private fun parseAndSync(httpResponse: com.vozreader.data.network.VozHttpResponse): XenForoResponse {
+        val body = httpResponse.body
+        val statusCode = httpResponse.statusCode
         if (body.isBlank()) {
             if (statusCode == 204) {
                 return XenForoResponse(status = "ok")
             }
             if (statusCode !in 200..299) {
+                val diag = buildList {
+                    httpResponse.headerIgnoreCase("Server")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("srv=${it.take(24)}")
+                    }
+                    httpResponse.headerIgnoreCase("cf-mitigated")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("cf=${it.take(24)}")
+                    }
+                    httpResponse.headerIgnoreCase("cf-ray")?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                        add("ray=${it.take(16)}")
+                    }
+                    runCatching { java.net.URI(httpResponse.finalUrl).rawPath }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { add(it) }
+                }.joinToString(", ")
+                val suffix = if (diag.isNotEmpty()) " [$diag]" else ""
                 throw VozException.ForumError(
-                    errors = listOf("Máy chủ từ chối yêu cầu (HTTP $statusCode)"),
+                    errors = listOf("Máy chủ từ chối yêu cầu (HTTP $statusCode)$suffix"),
                     statusCode = statusCode,
                 )
             }

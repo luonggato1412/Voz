@@ -195,6 +195,12 @@ class AuthAndInteractionRepositoryTest {
         assertTrue(!reactReq.getHeader("Origin").isNullOrBlank())
         assertTrue(reactReq.getHeader("Referer").orEmpty().endsWith("/t/987654/"))
         assertTrue(reactReq.getHeader("Accept").orEmpty().contains("application/json"))
+        assertEquals("same-origin", reactReq.getHeader("Sec-Fetch-Site"))
+        assertEquals("cors", reactReq.getHeader("Sec-Fetch-Mode"))
+        assertEquals("empty", reactReq.getHeader("Sec-Fetch-Dest"))
+        val reactBody = reactReq.body.readUtf8()
+        assertFalse(reactBody.contains("reaction_id="))
+        assertTrue(reactBody.contains("_xfToken="))
 
         // React fallback to /posts/{id}/react when /p/{id}/react returns empty body, plus un-react (reactionId: null)
         server.enqueue(MockResponse().setResponseCode(200).setBody(""))
@@ -204,6 +210,33 @@ class AuthAndInteractionRepositoryTest {
         assertNull(unreact.reactionId)
         assertEquals("/p/50021/react?reaction_id=2", server.takeRequest().path)
         assertEquals("/posts/50021/react?reaction_id=2", server.takeRequest().path)
+
+        // Empty-body 403 includes server/cf-ray diagnostics in error message
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .addHeader("Server", "cloudflare")
+                .addHeader("cf-ray", "90abc123-SGN")
+                .setBody(""),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(403)
+                .addHeader("Server", "cloudflare")
+                .addHeader("cf-ray", "90abc124-SGN")
+                .setBody(""),
+        )
+        try {
+            interactionRepository.reactToPost(postId = 50021L, reactionId = 1, requestUri = "/t/987654/")
+            fail("Expected ForumError on empty 403")
+        } catch (e: VozException.ForumError) {
+            assertEquals(403, e.statusCode)
+            assertTrue(e.message.orEmpty().contains("srv=cloudflare"))
+            assertTrue(e.message.orEmpty().contains("ray=90abc123-SGN"))
+            assertTrue(e.message.orEmpty().contains("/p/50021/react"))
+        }
+        server.takeRequest()
+        server.takeRequest()
 
         // Edit
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok"}"""))
