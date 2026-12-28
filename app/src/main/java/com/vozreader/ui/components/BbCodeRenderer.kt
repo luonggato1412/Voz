@@ -267,7 +267,7 @@ fun QuoteBox(
     val containerColor = if (depth % 2 == 0) {
         MaterialTheme.colorScheme.surfaceContainerLow
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
     }
     val accentColor = if (depth % 2 == 0) {
         MaterialTheme.colorScheme.primary
@@ -278,8 +278,8 @@ fun QuoteBox(
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -296,12 +296,12 @@ fun QuoteBox(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 val header = block.author?.let { "$it đã nói:" } ?: "Trích dẫn:"
                 Text(
                     text = header,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = accentColor,
                 )

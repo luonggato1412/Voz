@@ -1,5 +1,6 @@
 package com.vozreader.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
@@ -25,15 +26,21 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -148,17 +155,44 @@ private fun ReactionSummaryBadge(reaction: PostReaction) {
     }
     Box(
         modifier = Modifier
-            .size(20.dp)
+            .size(19.dp)
             .clip(CircleShape)
             .background(badgeBg),
         contentAlignment = Alignment.Center,
     ) {
         VozReactionIcon(
             type = reaction.type,
-            size = 13.dp,
+            size = 12.dp,
             imageUrl = reaction.imageUrl,
             active = true,
         )
+    }
+}
+
+@Composable
+private fun PostActionPill(
+    onClick: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = shape,
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            content()
+        }
     }
 }
 
@@ -181,23 +215,40 @@ fun PostCard(
     onDelete: (() -> Unit)? = null,
     onIgnoreUser: (() -> Unit)? = null,
 ) {
+    var showOverflowMenu by remember(post.id) { mutableStateOf(false) }
+
+    val canEditAction = isLoggedIn && (post.canEdit || isOwnPost) && onEdit != null
+    val canDeleteAction = isLoggedIn && (post.canDelete || isOwnPost) && onDelete != null
+    val canIgnoreAction = !isOwnPost && onIgnoreUser != null
+    val hasOverflowActions = canEditAction || canDeleteAction || canIgnoreAction
+
+    val hasPrimaryBar = isLoggedIn && (onReact != null || onQuote != null || onToggleMultiQuote != null)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = if (isHighlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
         } else {
             MaterialTheme.colorScheme.surface
         },
-        shape = RoundedCornerShape(12.dp),
-        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = if (isHighlighted) 1.dp else 0.5.dp,
+            color = if (isHighlighted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
+        tonalElevation = if (isHighlighted) 2.dp else 0.5.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            // Author Header
+            // Compact Author Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -205,20 +256,25 @@ fun PostCard(
                 UserAvatar(
                     username = post.author.username,
                     avatarUrl = post.author.avatarUrl,
-                    sizeDp = 38,
+                    sizeDp = 36,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             text = post.author.username,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (post.author.isOp) {
                             BadgePill(
@@ -246,7 +302,7 @@ fun PostCard(
                     if (subtitle.isNotEmpty()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -254,17 +310,104 @@ fun PostCard(
                     }
                 }
 
+                Spacer(modifier = Modifier.width(6.dp))
+
                 post.numberInThread?.let { number ->
-                    Text(
-                        text = "#$number",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(
+                            text = "#$number",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                if (hasOverflowActions) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { showOverflowMenu = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Tùy chọn bài viết",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            if (canEditAction) {
+                                DropdownMenuItem(
+                                    text = { Text("Sửa bài viết") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onEdit?.invoke()
+                                    },
+                                )
+                            }
+                            if (canDeleteAction) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "Xóa bài viết",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onDelete?.invoke()
+                                    },
+                                )
+                            }
+                            if (canIgnoreAction) {
+                                DropdownMenuItem(
+                                    text = { Text("Chặn ${post.author.username}") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Block,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onIgnoreUser?.invoke()
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             // Post Body BBCode Blocks
             BbCodeBlocksRenderer(
@@ -278,7 +421,7 @@ fun PostCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Tệp đính kèm (${post.attachments.size})",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FlowRow(
@@ -291,8 +434,8 @@ fun PostCard(
                                 contentDescription = attachment.alt ?: "Ảnh đính kèm",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(96.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(92.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable { onOpenImage(attachment.url, attachment.alt) },
                             )
                         }
@@ -302,8 +445,8 @@ fun PostCard(
 
             // Signature
             if (post.signatureBlocks.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Column(modifier = Modifier.alpha(0.75f)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Column(modifier = Modifier.alpha(0.72f)) {
                     BbCodeBlocksRenderer(
                         blocks = post.signatureBlocks,
                         onOpenImage = onOpenImage,
@@ -314,15 +457,16 @@ fun PostCard(
 
             // Reactions Summary Bar (Heart / Brick icons + member names)
             if (post.reactionSummary != null || post.reactions.isNotEmpty()) {
-                val reactionShape = RoundedCornerShape(8.dp)
+                val reactionShape = RoundedCornerShape(10.dp)
                 Surface(
                     color = if (post.isReacted) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLow
                     },
                     shape = reactionShape,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clip(reactionShape)
                         .then(
                             if (onOpenReactions != null) {
@@ -333,7 +477,7 @@ fun PostCard(
                         ),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -356,146 +500,135 @@ fun PostCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } ?: Spacer(modifier = Modifier.weight(1f))
+                        if (onOpenReactions != null) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
                 }
             }
 
-            // Interactive Action Bar
-            if (isLoggedIn || (!isOwnPost && onIgnoreUser != null)) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                FlowRow(
+            // Sleek Single-Row Action Bar (Left: Reactions | Right: Quote & Multi-Quote)
+            if (hasPrimaryBar) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (isLoggedIn && onReact != null) {
+                    if (onReact != null) {
                         val isHearted = post.myReactionId == VozReactionType.HEART.id ||
                             (post.isReacted && post.myReactionId == null)
                         val isBricked = post.myReactionId == VozReactionType.BRICK.id
 
-                        TextButton(
+                        PostActionPill(
                             onClick = { onReact(VozReactionType.HEART.id) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            containerColor = if (isHearted) {
+                                HeartReactionColor.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            contentColor = if (isHearted) {
+                                HeartReactionColor
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         ) {
                             VozReactionIcon(
                                 type = VozReactionType.HEART,
-                                size = 16.dp,
+                                size = 14.dp,
                                 active = isHearted,
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isHearted) "Đã ưng" else "Ưng",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isHearted) HeartReactionColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isHearted) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isHearted) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
                             )
                         }
 
-                        TextButton(
+                        PostActionPill(
                             onClick = { onReact(VozReactionType.BRICK.id) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            containerColor = if (isBricked) {
+                                BrickReactionColor.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            contentColor = if (isBricked) {
+                                BrickReactionColor
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         ) {
                             VozReactionIcon(
                                 type = VozReactionType.BRICK,
-                                size = 16.dp,
+                                size = 14.dp,
                                 active = isBricked,
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = if (isBricked) "Đã gạch" else "Gạch",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isBricked) BrickReactionColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isBricked) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isBricked) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
                             )
                         }
                     }
 
-                    if (isLoggedIn && onQuote != null) {
-                        TextButton(
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (onQuote != null) {
+                        PostActionPill(
                             onClick = onQuote,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.FormatQuote,
                                 contentDescription = "Quote",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Quote", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = "Quote",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                            )
                         }
                     }
 
-                    if (isLoggedIn && onToggleMultiQuote != null) {
-                        TextButton(
+                    if (onToggleMultiQuote != null) {
+                        PostActionPill(
                             onClick = onToggleMultiQuote,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            containerColor = if (isMultiQuoteSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            contentColor = if (isMultiQuoteSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         ) {
                             Icon(
                                 imageVector = if (isMultiQuoteSelected) Icons.Filled.Check else Icons.Filled.AddComment,
                                 contentDescription = "Multi-quote",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(14.dp),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isMultiQuoteSelected) "Đã chọn MQ" else "+MQ",
+                                text = if (isMultiQuoteSelected) "MQ" else "+MQ",
                                 style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-
-                    if (isLoggedIn && (post.canEdit || isOwnPost) && onEdit != null) {
-                        TextButton(
-                            onClick = onEdit,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = "Sửa",
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sửa", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-
-                    if (isLoggedIn && (post.canDelete || isOwnPost) && onDelete != null) {
-                        TextButton(
-                            onClick = onDelete,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = "Xóa",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Xóa",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-
-                    if (!isOwnPost && onIgnoreUser != null) {
-                        TextButton(
-                            onClick = onIgnoreUser,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Block,
-                                contentDescription = "Chặn người dùng",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Chặn",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isMultiQuoteSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
                             )
                         }
                     }
