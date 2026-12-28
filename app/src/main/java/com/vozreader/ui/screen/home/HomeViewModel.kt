@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.vozreader.data.local.AppearancePreferencesRepository
 import com.vozreader.data.repository.AuthRepository
 import com.vozreader.data.repository.ForumRepository
+import com.vozreader.data.repository.UserDataRepository
 import com.vozreader.domain.model.ForumCategory
 import com.vozreader.domain.model.Pagination
 import com.vozreader.domain.model.ThreadItem
@@ -33,6 +34,7 @@ data class HomeUiState(
     val isRefreshingForums: Boolean = false,
     val forumsError: String? = null,
     val whatsNewThreads: List<ThreadItem> = emptyList(),
+    val readPagesByThreadId: Map<Long, Int> = emptyMap(),
     val whatsNewPagination: Pagination = Pagination(),
     val isLoadingWhatsNew: Boolean = false,
     val isRefreshingWhatsNew: Boolean = false,
@@ -45,14 +47,19 @@ class HomeViewModel @Inject constructor(
     private val forumRepository: ForumRepository,
     private val authRepository: AuthRepository,
     private val appearancePreferences: AppearancePreferencesRepository,
+    userDataRepository: UserDataRepository,
 ) : ViewModel() {
 
     private val localState = MutableStateFlow(HomeUiState(visitor = authRepository.visitor.value))
     val uiState: StateFlow<HomeUiState> = combine(
         localState,
         authRepository.visitor,
-    ) { state, visitor ->
-        state.copy(visitor = visitor)
+        userDataRepository.readPagesByThreadId,
+    ) { state, visitor, readPages ->
+        state.copy(
+            visitor = visitor,
+            readPagesByThreadId = readPages,
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),

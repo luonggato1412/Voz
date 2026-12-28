@@ -52,9 +52,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +81,7 @@ import kotlinx.coroutines.launch
 fun ForumScreen(
     onBack: () -> Unit,
     onOpenSubForum: (forumId: Long, title: String) -> Unit,
-    onOpenThread: (threadId: Long, title: String, unread: Boolean) -> Unit,
+    onOpenThread: (threadId: Long, title: String, unread: Boolean, startPage: Int) -> Unit,
     viewModel: ForumViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -92,6 +94,7 @@ fun ForumScreen(
     var overflowMenuExpanded by remember { mutableStateOf(false) }
     var fabMenuExpanded by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var lastScrolledPage by rememberSaveable { mutableIntStateOf(state.pagination.currentPage) }
 
     LaunchedEffect(state.snackbarMessage) {
         state.snackbarMessage?.let { msg ->
@@ -105,12 +108,13 @@ fun ForumScreen(
         if (newId != null) {
             val newTitle = state.createdThreadTitle.orEmpty()
             viewModel.consumeCreatedThread()
-            onOpenThread(newId, newTitle, false)
+            onOpenThread(newId, newTitle, false, 1)
         }
     }
 
     LaunchedEffect(state.pagination.currentPage) {
-        if (!state.isLoading) {
+        if (!state.isLoading && state.pagination.currentPage != lastScrolledPage) {
+            lastScrolledPage = state.pagination.currentPage
             listState.scrollToItem(0)
         }
     }
@@ -361,9 +365,17 @@ fun ForumScreen(
                                 items = state.stickyThreads,
                                 key = { "sticky_${it.id}" },
                             ) { thread ->
+                                val savedPage = state.readPagesByThreadId[thread.id]
                                 ThreadItemRow(
                                     thread = thread,
-                                    onClick = { onOpenThread(thread.id, thread.title, thread.isUnread) },
+                                    lastReadPage = savedPage,
+                                    onClick = {
+                                        if (savedPage != null) {
+                                            onOpenThread(thread.id, thread.title, false, savedPage)
+                                        } else {
+                                            onOpenThread(thread.id, thread.title, thread.isUnread, 1)
+                                        }
+                                    },
                                 )
                                 HorizontalDivider(
                                     thickness = 0.5.dp,
@@ -378,9 +390,17 @@ fun ForumScreen(
                             items = state.normalThreads,
                             key = { "thread_${it.id}" },
                         ) { thread ->
+                            val savedPage = state.readPagesByThreadId[thread.id]
                             ThreadItemRow(
                                 thread = thread,
-                                onClick = { onOpenThread(thread.id, thread.title, thread.isUnread) },
+                                lastReadPage = savedPage,
+                                onClick = {
+                                    if (savedPage != null) {
+                                        onOpenThread(thread.id, thread.title, false, savedPage)
+                                    } else {
+                                        onOpenThread(thread.id, thread.title, thread.isUnread, 1)
+                                    }
+                                },
                             )
                             HorizontalDivider(
                                 thickness = 0.5.dp,

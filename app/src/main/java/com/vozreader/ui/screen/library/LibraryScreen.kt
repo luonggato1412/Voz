@@ -171,7 +171,7 @@ private fun SavedThreadRow(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BadgePill(
-                        text = "Trang $lastPage",
+                        text = "Đọc tới trang $lastPage",
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )

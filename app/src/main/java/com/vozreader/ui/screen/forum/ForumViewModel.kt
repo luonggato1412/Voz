@@ -37,6 +37,7 @@ data class ForumUiState(
     val subForums: List<ForumNode> = emptyList(),
     val stickyThreads: List<ThreadItem> = emptyList(),
     val normalThreads: List<ThreadItem> = emptyList(),
+    val readPagesByThreadId: Map<Long, Int> = emptyMap(),
     val isStickyCollapsed: Boolean = false,
     val threadFilter: ForumThreadFilter = ForumThreadFilter.ALL,
     val pagination: Pagination = Pagination(),
@@ -79,7 +80,8 @@ class ForumViewModel @Inject constructor(
         localState,
         authRepository.visitor,
         userDataRepository.ignoreRules,
-    ) { state, visitor, ignoreRules ->
+        userDataRepository.readPagesByThreadId,
+    ) { state, visitor, ignoreRules, readPages ->
         val filteredNormal = state.normalThreads
             .filterNot { IgnoreFilter.shouldHideThread(it, ignoreRules) }
             .filter { thread ->
@@ -92,6 +94,7 @@ class ForumViewModel @Inject constructor(
         state.copy(
             visitor = visitor,
             normalThreads = filteredNormal,
+            readPagesByThreadId = readPages,
         )
     }.stateIn(
         scope = viewModelScope,

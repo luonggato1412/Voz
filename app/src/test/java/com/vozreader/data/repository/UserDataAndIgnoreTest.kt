@@ -134,11 +134,27 @@ class UserDataAndIgnoreTest {
         val history = repo.history.first()
         assertEquals(1, history.size)
         assertEquals(987654L, history[0].threadId)
+        assertEquals(mapOf(987654L to 5), repo.readPagesByThreadId.first())
+
+        // Recording another thread adds it to the live readPagesByThreadId map
+        repo.recordThreadVisit(
+            threadId = 222333L,
+            title = "Thớt mới",
+            forumName = "f33",
+            lastPage = 3,
+            lastPostId = null,
+        )
+        assertEquals(mapOf(987654L to 5, 222333L to 3), repo.readPagesByThreadId.first())
+
+        // Clearing history still retains bookmarked thread reading progress
+        repo.clearHistory()
+        assertEquals(mapOf(987654L to 5), repo.readPagesByThreadId.first())
 
         // Toggling bookmark again removes it
         val stillBookmarked = repo.toggleBookmark(987654L, "Review phím cơ", "f17", 5, 50099L)
         assertFalse(stillBookmarked)
         assertTrue(repo.bookmarks.first().isEmpty())
+        assertTrue(repo.readPagesByThreadId.first().isEmpty())
     }
 
     @Test

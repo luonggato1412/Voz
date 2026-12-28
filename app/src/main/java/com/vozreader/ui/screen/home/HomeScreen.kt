@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(
     onOpenForum: (forumId: Long, title: String) -> Unit,
-    onOpenThread: (threadId: Long, title: String, unread: Boolean) -> Unit,
+    onOpenThread: (threadId: Long, title: String, unread: Boolean, startPage: Int) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenLibrary: (initialTab: Int) -> Unit,
@@ -300,7 +300,10 @@ fun HomeScreen(
                         target.drop(1).toLongOrNull()?.let { id -> onOpenForum(id, "Box #$id") }
                     }
                     target.startsWith("t", true) -> {
-                        target.drop(1).toLongOrNull()?.let { id -> onOpenThread(id, "Thớt #$id", false) }
+                        target.drop(1).toLongOrNull()?.let { id ->
+                            val savedPage = state.readPagesByThreadId[id] ?: 1
+                            onOpenThread(id, "Thớt #$id", false, savedPage)
+                        }
                     }
                     target.toLongOrNull() != null -> {
                         val id = target.toLong()
@@ -449,7 +452,7 @@ private fun WhatsNewContent(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenForum: (Long, String) -> Unit,
-    onOpenThread: (Long, String, Boolean) -> Unit,
+    onOpenThread: (Long, String, Boolean, Int) -> Unit,
 ) {
     when {
         state.isLoadingWhatsNew -> LoadingView("Đang tải bài viết mới...")
@@ -468,9 +471,17 @@ private fun WhatsNewContent(
                     items = state.whatsNewThreads,
                     key = { "wn_${it.id}" },
                 ) { thread ->
+                    val savedPage = state.readPagesByThreadId[thread.id]
                     ThreadItemRow(
                         thread = thread,
-                        onClick = { onOpenThread(thread.id, thread.title, thread.isUnread) },
+                        lastReadPage = savedPage,
+                        onClick = {
+                            if (savedPage != null) {
+                                onOpenThread(thread.id, thread.title, false, savedPage)
+                            } else {
+                                onOpenThread(thread.id, thread.title, thread.isUnread, 1)
+                            }
+                        },
                         onForumClick = onOpenForum,
                     )
                     HorizontalDivider(

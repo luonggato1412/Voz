@@ -14,6 +14,7 @@ import com.vozreader.domain.model.Post
 import com.vozreader.domain.model.ThreadItem
 import com.vozreader.domain.model.Visitor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -96,6 +97,7 @@ interface UserDataRepository {
     val bookmarks: Flow<List<BookmarkEntity>>
     val history: Flow<List<HistoryEntity>>
     val ignoreRules: Flow<List<IgnoreEntity>>
+    val readPagesByThreadId: Flow<Map<Long, Int>>
 
     fun observeBookmark(threadId: Long): Flow<BookmarkEntity?>
     suspend fun toggleBookmark(
@@ -136,6 +138,19 @@ class DefaultUserDataRepository @Inject constructor(
     override val bookmarks: Flow<List<BookmarkEntity>> = bookmarkDao.observeAll()
     override val history: Flow<List<HistoryEntity>> = historyDao.observeAll()
     override val ignoreRules: Flow<List<IgnoreEntity>> = ignoreDao.observeAll()
+    override val readPagesByThreadId: Flow<Map<Long, Int>> = combine(
+        bookmarks,
+        history,
+    ) { savedBookmarks, savedHistory ->
+        buildMap {
+            savedBookmarks.forEach { bm ->
+                put(bm.threadId, bm.lastPage.coerceAtLeast(1))
+            }
+            savedHistory.forEach { hist ->
+                put(hist.threadId, hist.lastPage.coerceAtLeast(1))
+            }
+        }
+    }
 
     override fun observeBookmark(threadId: Long): Flow<BookmarkEntity?> =
         bookmarkDao.observeByThreadId(threadId)

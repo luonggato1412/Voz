@@ -190,8 +190,15 @@ fun AppNavHost(
                     onOpenForum = { forumId, title ->
                         safeNavigate(VozRoutes.forum(forumId, title))
                     },
-                    onOpenThread = { threadId, title, unread ->
-                        safeNavigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
+                    onOpenThread = { threadId, title, unread, startPage ->
+                        safeNavigate(
+                            VozRoutes.thread(
+                                threadId = threadId,
+                                page = startPage,
+                                unread = unread,
+                                title = title,
+                            ),
+                        )
                     },
                     onOpenUrl = ::openUrlOrInApp,
                     onOpenSearch = {
@@ -310,8 +317,15 @@ fun AppNavHost(
                     onOpenSubForum = { forumId, title ->
                         safeNavigate(VozRoutes.forum(forumId, title))
                     },
-                    onOpenThread = { threadId, title, unread ->
-                        safeNavigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
+                    onOpenThread = { threadId, title, unread, startPage ->
+                        safeNavigate(
+                            VozRoutes.thread(
+                                threadId = threadId,
+                                page = startPage,
+                                unread = unread,
+                                title = title,
+                            ),
+                        )
                     },
                 )
             }

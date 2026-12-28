@@ -49,16 +49,25 @@ fun ThreadItemRow(
     thread: ThreadItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    lastReadPage: Int? = null,
     onForumClick: ((Long, String) -> Unit)? = null,
 ) {
     val vozColors = LocalVozColors.current
-    val titleColor = if (thread.isSticky) vozColors.stickyTitleText else vozColors.forumTitleText
+    val validReadPage = lastReadPage?.takeIf { it > 0 }
+    val hasNewerPages = validReadPage != null && thread.lastPage > validReadPage
+    val isCaughtUp = validReadPage != null && !hasNewerPages && !thread.isUnread
+    val baseTitleColor = if (thread.isSticky) vozColors.stickyTitleText else vozColors.forumTitleText
+    val titleColor = if (isCaughtUp && !thread.isSticky) baseTitleColor.copy(alpha = 0.68f) else baseTitleColor
 
     val annotatedTitle = buildAnnotatedString {
         if (!thread.prefix.isNullOrBlank()) {
             withStyle(
                 SpanStyle(
-                    color = vozColors.prefixAccent,
+                    color = if (isCaughtUp && !thread.isSticky) {
+                        vozColors.prefixAccent.copy(alpha = 0.72f)
+                    } else {
+                        vozColors.prefixAccent
+                    },
                     fontWeight = if (thread.isUnread || thread.isSticky) FontWeight.SemiBold else FontWeight.Medium,
                 ),
             ) {
@@ -68,7 +77,7 @@ fun ThreadItemRow(
         withStyle(
             SpanStyle(
                 color = titleColor,
-                fontWeight = if (thread.isUnread) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (thread.isUnread || hasNewerPages) FontWeight.SemiBold else FontWeight.Normal,
             ),
         ) {
             append(thread.title)
@@ -118,7 +127,7 @@ fun ThreadItemRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Left side: forum tag (on What's New) or page count badge
+                // Left side: forum tag (on What's New), reading progress badge, or total page count
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -136,7 +145,27 @@ fun ThreadItemRow(
                             },
                         )
                     }
-                    if (thread.lastPage > 1) {
+                    if (validReadPage != null) {
+                        val readLabel = when {
+                            thread.lastPage > 1 && hasNewerPages -> "Đọc tới tr. $validReadPage/${thread.lastPage}"
+                            thread.lastPage > 1 -> "Đã đọc tr. $validReadPage/${thread.lastPage}"
+                            validReadPage > 1 -> "Đọc tới tr. $validReadPage"
+                            else -> "Đã đọc"
+                        }
+                        BadgePill(
+                            text = readLabel,
+                            containerColor = if (hasNewerPages) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (hasNewerPages) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    } else if (thread.lastPage > 1) {
                         Text(
                             text = "${thread.lastPage} tr.",
                             style = MaterialTheme.typography.labelSmall,
