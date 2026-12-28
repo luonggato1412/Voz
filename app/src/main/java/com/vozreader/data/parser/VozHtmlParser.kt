@@ -4,6 +4,8 @@ import com.vozreader.domain.error.VozException
 import com.vozreader.domain.model.BbCodeBlock
 import com.vozreader.domain.model.ForumListPage
 import com.vozreader.domain.model.PageMeta
+import com.vozreader.domain.model.PostReaction
+import com.vozreader.domain.model.PostReactionsDetail
 import com.vozreader.domain.model.ThreadDetailPage
 import com.vozreader.domain.model.ThreadListPage
 import javax.inject.Inject
@@ -42,6 +44,16 @@ class VozHtmlParser @Inject constructor(
     fun parseThreadDetail(html: String, finalUrl: String? = null): ThreadDetailPage =
         runParse("Failed to parse thread detail page") {
             threadDetailParser.parse(html, finalUrl)
+        }
+
+    fun parseReactionsBarFragment(htmlFragment: String): Pair<String?, List<PostReaction>> =
+        runParse("Failed to parse reaction summary fragment") {
+            threadDetailParser.parseReactionsBarFragment(htmlFragment)
+        }
+
+    fun parseReactionsDetail(html: String): PostReactionsDetail =
+        runParse("Failed to parse post reactions detail") {
+            threadDetailParser.parseReactionsDetail(html)
         }
 
     fun parseBbCodeFragment(htmlFragment: String): List<BbCodeBlock> =

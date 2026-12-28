@@ -135,4 +135,65 @@ class ThreadDetailParserTest {
         assertTrue(page.posts[0].author.isStaff)
         assertEquals(1, page.posts[0].numberInThread)
     }
+
+    @Test
+    fun parsesHeartAndBrickReactionsSummaryFragmentAndDetail() {
+        val richHtml = FixtureLoader.load("thread_detail_rich.html")
+        val page = facade.parseThreadDetail(richHtml)
+        val post21 = page.posts[0]
+
+        assertEquals(2, post21.reactions.size)
+        assertEquals(com.vozreader.domain.model.VozReactionType.HEART, post21.reactions[0].type)
+        assertEquals(1, post21.reactions[0].id)
+        assertEquals("Ưng", post21.reactions[0].label)
+        assertEquals(null, post21.reactions[0].imageUrl)
+        assertEquals(com.vozreader.domain.model.VozReactionType.BRICK, post21.reactions[1].type)
+        assertEquals(2, post21.reactions[1].id)
+        assertEquals("Gạch", post21.reactions[1].label)
+        assertEquals("https://voz.vn/posts/50021/reactions", post21.reactionsUrl)
+        assertEquals(1, post21.myReactionId)
+
+        // Fragment returned by /p/{id}/react
+        val fragment = """
+            <div class="reactionsBar is-active">
+                <ul class="reactionSummary">
+                    <li><span class="reaction reaction--small reaction--2"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" class="reaction-sprite" alt="Gạch" /></span></li>
+                </ul>
+                <a class="reactionsBar-link" href="/p/50021/reactions">tungtukuvavivo</a>
+            </div>
+        """.trimIndent()
+        val (summary, parsedReactions) = facade.parseReactionsBarFragment(fragment)
+        assertEquals("tungtukuvavivo", summary)
+        assertEquals(1, parsedReactions.size)
+        assertEquals(com.vozreader.domain.model.VozReactionType.BRICK, parsedReactions[0].type)
+
+        // Detail page /p/{id}/reactions
+        val detailHtml = """
+            <html><body>
+                <div class="tabs">
+                    <a class="tabs-tab" href="/p/50021/reactions?reaction_id=0">Tất cả (11)</a>
+                    <a class="tabs-tab" href="/p/50021/reactions?reaction_id=1"><span class="reaction reaction--1"><img alt="Ưng" class="reaction-sprite" /></span> Ưng (8)</a>
+                    <a class="tabs-tab" href="/p/50021/reactions?reaction_id=2"><span class="reaction reaction--2"><img alt="Gạch" class="reaction-sprite" /></span> Gạch (3)</a>
+                </div>
+                <ol class="block-body">
+                    <li class="block-row">
+                        <a class="username" data-user-id="101" href="/u/azuree.101/">azuree.mizu</a>
+                        <span class="reaction reaction--1" data-reaction-id="1"><img alt="Ưng" class="reaction-sprite" /></span>
+                    </li>
+                    <li class="block-row">
+                        <a class="username" data-user-id="202" href="/u/tung.202/">tungtukuvavivo</a>
+                        <span class="reaction reaction--2" data-reaction-id="2"><img alt="Gạch" class="reaction-sprite" /></span>
+                    </li>
+                </ol>
+            </body></html>
+        """.trimIndent()
+        val detail = facade.parseReactionsDetail(detailHtml)
+        assertEquals(8, detail.countsByType[com.vozreader.domain.model.VozReactionType.HEART])
+        assertEquals(3, detail.countsByType[com.vozreader.domain.model.VozReactionType.BRICK])
+        assertEquals(2, detail.users.size)
+        assertEquals("azuree.mizu", detail.users[0].username)
+        assertEquals(com.vozreader.domain.model.VozReactionType.HEART, detail.users[0].reaction.type)
+        assertEquals("tungtukuvavivo", detail.users[1].username)
+        assertEquals(com.vozreader.domain.model.VozReactionType.BRICK, detail.users[1].reaction.type)
+    }
 }

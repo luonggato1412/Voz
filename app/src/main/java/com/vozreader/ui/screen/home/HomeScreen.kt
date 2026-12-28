@@ -1,5 +1,7 @@
 package com.vozreader.ui.screen.home
 
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +91,14 @@ fun HomeScreen(
 
     var overflowExpanded by remember { mutableStateOf(false) }
     var showQuickJumpDialog by remember { mutableStateOf(false) }
+    val lastDrawerActionAt = remember { longArrayOf(0L) }
+
+    fun canTriggerDrawerAction(minIntervalMs: Long = 300L): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDrawerActionAt[0] < minIntervalMs) return false
+        lastDrawerActionAt[0] = now
+        return true
+    }
 
     LaunchedEffect(state.snackbarMessage) {
         state.snackbarMessage?.let { msg ->
@@ -97,9 +107,30 @@ fun HomeScreen(
         }
     }
 
+    BackHandler(enabled = drawerState.isOpen) {
+        if (!drawerState.isAnimationRunning) {
+            scope.launch { drawerState.close() }
+        }
+    }
+
+    fun openDrawerSafely() {
+        if (!canTriggerDrawerAction()) return
+        if (drawerState.currentValue == DrawerValue.Closed &&
+            drawerState.targetValue == DrawerValue.Closed &&
+            !drawerState.isAnimationRunning
+        ) {
+            scope.launch {
+                drawerState.open()
+            }
+        }
+    }
+
     fun closeDrawerAnd(action: () -> Unit) {
+        if (!canTriggerDrawerAction()) return
         scope.launch {
-            drawerState.close()
+            if (drawerState.isOpen || drawerState.isAnimationRunning) {
+                drawerState.close()
+            }
             action()
         }
     }
@@ -140,7 +171,7 @@ fun HomeScreen(
                             actionIconContentColor = vozColors.onHeader,
                         ),
                         navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            IconButton(onClick = ::openDrawerSafely) {
                                 BadgedBox(
                                     badge = {
                                         if (totalUnread > 0 || hasUpdateAvailable) {

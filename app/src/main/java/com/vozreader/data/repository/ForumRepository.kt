@@ -97,6 +97,15 @@ interface ForumRepository {
 
     fun invalidateThreadCache(threadId: Long? = null)
 
+    suspend fun getPostReactions(
+        postId: Long,
+        reactionsUrl: String? = null,
+    ): com.vozreader.domain.model.PostReactionsDetail
+
+    fun parseReactionsBarFragment(
+        htmlFragment: String,
+    ): Pair<String?, List<com.vozreader.domain.model.PostReaction>>
+
     suspend fun resolvePostUrl(postId: Long): String
 }
 
@@ -337,6 +346,23 @@ class DefaultForumRepository @Inject constructor(
             }
         }
     }
+
+    override suspend fun getPostReactions(
+        postId: Long,
+        reactionsUrl: String?,
+    ): com.vozreader.domain.model.PostReactionsDetail {
+        val target = reactionsUrl?.takeIf { it.isNotBlank() } ?: "/p/$postId/reactions"
+        val response = vozClient.get(target)
+        ensureSuccess(response.statusCode)
+        return withContext(Dispatchers.Default) {
+            htmlParser.parseReactionsDetail(response.body)
+        }
+    }
+
+    override fun parseReactionsBarFragment(
+        htmlFragment: String,
+    ): Pair<String?, List<com.vozreader.domain.model.PostReaction>> =
+        htmlParser.parseReactionsBarFragment(htmlFragment)
 
     override suspend fun resolvePostUrl(postId: Long): String {
         val response = vozClient.get("/p/$postId/")

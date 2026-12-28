@@ -17,6 +17,7 @@ data class CreateThreadResult(
 
 data class ReactionResult(
     val reacted: Boolean,
+    val reactionId: Int? = null,
     val message: String?,
     val response: XenForoResponse,
 )
@@ -184,8 +185,14 @@ class DefaultInteractionRepository @Inject constructor(
         )
         val parsed = parseAndSync(httpResponse.body, httpResponse.statusCode)
         val reacted = parsed.reacted ?: true
+        val resolvedReactionId = when {
+            !reacted -> null
+            parsed.reactionId != null && parsed.reactionId > 0 -> parsed.reactionId
+            else -> reactionId
+        }
         return ReactionResult(
             reacted = reacted,
+            reactionId = resolvedReactionId,
             message = parsed.message,
             response = parsed,
         )

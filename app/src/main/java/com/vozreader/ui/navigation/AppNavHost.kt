@@ -1,6 +1,12 @@
 package com.vozreader.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -8,7 +14,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -78,10 +86,30 @@ fun AppNavHost(
     val scope = rememberCoroutineScope()
     var appliedDefaultForum by rememberSaveable { mutableStateOf(false) }
 
+    /**
+     * Safely pops the current destination only if:
+     * 1. The destination invoking back is still the active RESUMED destination (prevents double-tap
+     *    or tapping top-left Menu during exit transition from popping HOME off the back stack).
+     * 2. There is a previous destination underneath so the NavHost back stack can never become empty.
+     */
+    fun safePopBack(expectedRoute: String) {
+        val currentEntry = navController.currentBackStackEntry ?: return
+        if (currentEntry.destination.route != expectedRoute) return
+        if (!currentEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (navController.previousBackStackEntry == null) return
+        navController.popBackStack()
+    }
+
+    fun safeNavigate(route: String, singleTop: Boolean = false) {
+        navController.navigate(route) {
+            launchSingleTop = singleTop
+        }
+    }
+
     fun navigateByDeepLinkTarget(target: DeepLinkTarget) {
         when (target) {
             is DeepLinkTarget.Thread -> {
-                navController.navigate(
+                safeNavigate(
                     VozRoutes.thread(
                         threadId = target.threadId,
                         page = target.page,
@@ -90,7 +118,7 @@ fun AppNavHost(
                 )
             }
             is DeepLinkTarget.Forum -> {
-                navController.navigate(VozRoutes.forum(forumId = target.forumId))
+                safeNavigate(VozRoutes.forum(forumId = target.forumId))
             }
             is DeepLinkTarget.PostRedirect -> {
                 scope.launch {
@@ -98,7 +126,7 @@ fun AppNavHost(
                         val resolvedUrl = forumRepository.resolvePostUrl(target.postId)
                         val resolvedTarget = DeepLinkHandler.parse(resolvedUrl)
                         if (resolvedTarget is DeepLinkTarget.Thread) {
-                            navController.navigate(
+                            safeNavigate(
                                 VozRoutes.thread(
                                     threadId = resolvedTarget.threadId,
                                     page = resolvedTarget.page,
@@ -131,7 +159,7 @@ fun AppNavHost(
     LaunchedEffect(defaultForumId, pendingDeepLinkUrl) {
         if (!appliedDefaultForum && defaultForumId != null && pendingDeepLinkUrl.isNullOrBlank()) {
             appliedDefaultForum = true
-            navController.navigate(VozRoutes.forum(defaultForumId, defaultForumTitle.orEmpty()))
+            safeNavigate(VozRoutes.forum(defaultForumId, defaultForumTitle.orEmpty()))
         }
     }
 
@@ -145,192 +173,201 @@ fun AppNavHost(
         onDeepLinkConsumed()
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = VozRoutes.HOME,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
     ) {
-        composable(VozRoutes.HOME) {
-            HomeScreen(
-                onOpenForum = { forumId, title ->
-                    navController.navigate(VozRoutes.forum(forumId, title))
-                },
-                onOpenThread = { threadId, title, unread ->
-                    navController.navigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
-                },
-                onOpenUrl = ::openUrlOrInApp,
-                onOpenSearch = {
-                    navController.navigate(VozRoutes.SEARCH)
-                },
-                onOpenLibrary = { tab ->
-                    navController.navigate(VozRoutes.library(tab))
-                },
-                onOpenAuth = {
-                    navController.navigate(VozRoutes.AUTH)
-                },
-                onOpenAlerts = {
-                    navController.navigate(VozRoutes.ALERTS)
-                },
-                onOpenConversations = {
-                    navController.navigate(VozRoutes.CONVERSATIONS)
-                },
-                onOpenSettings = {
-                    navController.navigate(VozRoutes.SETTINGS)
-                },
-                onOpenIgnoreList = {
-                    navController.navigate(VozRoutes.IGNORE_LIST)
-                },
-                onCheckUpdate = onCheckUpdate,
-                hasUpdateAvailable = hasUpdateAvailable,
-            )
-        }
-
-        composable(VozRoutes.SEARCH) {
-            SearchScreen(
-                onBack = { navController.popBackStack() },
-                onOpenUrl = ::openUrlOrInApp,
-            )
-        }
-
-        composable(
-            route = VozRoutes.LIBRARY,
-            arguments = listOf(
-                navArgument("tab") {
-                    type = NavType.IntType
-                    defaultValue = 0
-                },
-            ),
-        ) { backStackEntry ->
-            val tab = backStackEntry.arguments?.getInt("tab") ?: 0
-            LibraryScreen(
-                initialTab = tab,
-                onBack = { navController.popBackStack() },
-                onOpenThreadAtPage = { threadId, page, title ->
-                    navController.navigate(VozRoutes.thread(threadId = threadId, page = page, title = title))
-                },
-            )
-        }
-
-        composable(VozRoutes.IGNORE_LIST) {
-            IgnoreListScreen(
-                onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(VozRoutes.AUTH) {
-            AuthScreen(
-                onBack = { navController.popBackStack() },
-            )
-        }
-
-        composable(VozRoutes.ALERTS) {
-            AlertsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenUrl = ::openUrlOrInApp,
-                onOpenAuth = { navController.navigate(VozRoutes.AUTH) },
-            )
-        }
-
-        composable(VozRoutes.CONVERSATIONS) {
-            ConversationsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenConversation = { id, title ->
-                    navController.navigate(VozRoutes.conversationDetail(id, title))
-                },
-                onOpenAuth = { navController.navigate(VozRoutes.AUTH) },
-            )
-        }
-
-        composable(
-            route = VozRoutes.CONVERSATION_DETAIL,
-            arguments = listOf(
-                navArgument("conversationId") { type = NavType.LongType },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-            ),
+        NavHost(
+            navController = navController,
+            startDestination = VozRoutes.HOME,
+            enterTransition = { fadeIn(animationSpec = tween(160)) },
+            exitTransition = { fadeOut(animationSpec = tween(120)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(160)) },
+            popExitTransition = { fadeOut(animationSpec = tween(120)) },
         ) {
-            ConversationDetailScreen(
-                onBack = { navController.popBackStack() },
-                onOpenImage = { url, title ->
-                    navController.navigate(VozRoutes.gallery(url, title))
-                },
-                onOpenUrl = ::openUrlOrInApp,
-            )
-        }
+            composable(VozRoutes.HOME) {
+                HomeScreen(
+                    onOpenForum = { forumId, title ->
+                        safeNavigate(VozRoutes.forum(forumId, title))
+                    },
+                    onOpenThread = { threadId, title, unread ->
+                        safeNavigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
+                    },
+                    onOpenUrl = ::openUrlOrInApp,
+                    onOpenSearch = {
+                        safeNavigate(VozRoutes.SEARCH, singleTop = true)
+                    },
+                    onOpenLibrary = { tab ->
+                        safeNavigate(VozRoutes.library(tab), singleTop = true)
+                    },
+                    onOpenAuth = {
+                        safeNavigate(VozRoutes.AUTH, singleTop = true)
+                    },
+                    onOpenAlerts = {
+                        safeNavigate(VozRoutes.ALERTS, singleTop = true)
+                    },
+                    onOpenConversations = {
+                        safeNavigate(VozRoutes.CONVERSATIONS, singleTop = true)
+                    },
+                    onOpenSettings = {
+                        safeNavigate(VozRoutes.SETTINGS, singleTop = true)
+                    },
+                    onOpenIgnoreList = {
+                        safeNavigate(VozRoutes.IGNORE_LIST, singleTop = true)
+                    },
+                    onCheckUpdate = onCheckUpdate,
+                    hasUpdateAvailable = hasUpdateAvailable,
+                )
+            }
 
-        composable(
-            route = VozRoutes.FORUM,
-            arguments = listOf(
-                navArgument("forumId") { type = NavType.LongType },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-            ),
-        ) {
-            ForumScreen(
-                onBack = { navController.popBackStack() },
-                onOpenSubForum = { forumId, title ->
-                    navController.navigate(VozRoutes.forum(forumId, title))
-                },
-                onOpenThread = { threadId, title, unread ->
-                    navController.navigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
-                },
-            )
-        }
+            composable(VozRoutes.SEARCH) {
+                SearchScreen(
+                    onBack = { safePopBack(VozRoutes.SEARCH) },
+                    onOpenUrl = ::openUrlOrInApp,
+                )
+            }
 
-        composable(
-            route = VozRoutes.THREAD,
-            arguments = listOf(
-                navArgument("threadId") { type = NavType.LongType },
-                navArgument("page") {
-                    type = NavType.IntType
-                    defaultValue = 1
-                },
-                navArgument("unread") {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-            ),
-        ) {
-            ThreadScreen(
-                onBack = { navController.popBackStack() },
-                onOpenImage = { url, title ->
-                    navController.navigate(VozRoutes.gallery(url, title))
-                },
-                onOpenUrl = ::openUrlOrInApp,
-            )
-        }
+            composable(
+                route = VozRoutes.LIBRARY,
+                arguments = listOf(
+                    navArgument("tab") {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    },
+                ),
+            ) { backStackEntry ->
+                val tab = backStackEntry.arguments?.getInt("tab") ?: 0
+                LibraryScreen(
+                    initialTab = tab,
+                    onBack = { safePopBack(VozRoutes.LIBRARY) },
+                    onOpenThreadAtPage = { threadId, page, title ->
+                        safeNavigate(VozRoutes.thread(threadId = threadId, page = page, title = title))
+                    },
+                )
+            }
 
-        composable(
-            route = VozRoutes.GALLERY,
-            arguments = listOf(
-                navArgument("url") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-                navArgument("title") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                },
-            ),
-        ) {
-            GalleryScreen(
-                onBack = { navController.popBackStack() },
-            )
-        }
+            composable(VozRoutes.IGNORE_LIST) {
+                IgnoreListScreen(
+                    onBack = { safePopBack(VozRoutes.IGNORE_LIST) },
+                )
+            }
 
-        composable(VozRoutes.SETTINGS) {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onOpenIgnoreList = { navController.navigate(VozRoutes.IGNORE_LIST) },
-                onOpenLibrary = { navController.navigate(VozRoutes.library(0)) },
-            )
+            composable(VozRoutes.AUTH) {
+                AuthScreen(
+                    onBack = { safePopBack(VozRoutes.AUTH) },
+                )
+            }
+
+            composable(VozRoutes.ALERTS) {
+                AlertsScreen(
+                    onBack = { safePopBack(VozRoutes.ALERTS) },
+                    onOpenUrl = ::openUrlOrInApp,
+                    onOpenAuth = { safeNavigate(VozRoutes.AUTH, singleTop = true) },
+                )
+            }
+
+            composable(VozRoutes.CONVERSATIONS) {
+                ConversationsScreen(
+                    onBack = { safePopBack(VozRoutes.CONVERSATIONS) },
+                    onOpenConversation = { id, title ->
+                        safeNavigate(VozRoutes.conversationDetail(id, title))
+                    },
+                    onOpenAuth = { safeNavigate(VozRoutes.AUTH, singleTop = true) },
+                )
+            }
+
+            composable(
+                route = VozRoutes.CONVERSATION_DETAIL,
+                arguments = listOf(
+                    navArgument("conversationId") { type = NavType.LongType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) {
+                ConversationDetailScreen(
+                    onBack = { safePopBack(VozRoutes.CONVERSATION_DETAIL) },
+                    onOpenImage = { url, title ->
+                        safeNavigate(VozRoutes.gallery(url, title))
+                    },
+                    onOpenUrl = ::openUrlOrInApp,
+                )
+            }
+
+            composable(
+                route = VozRoutes.FORUM,
+                arguments = listOf(
+                    navArgument("forumId") { type = NavType.LongType },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) {
+                ForumScreen(
+                    onBack = { safePopBack(VozRoutes.FORUM) },
+                    onOpenSubForum = { forumId, title ->
+                        safeNavigate(VozRoutes.forum(forumId, title))
+                    },
+                    onOpenThread = { threadId, title, unread ->
+                        safeNavigate(VozRoutes.thread(threadId = threadId, unread = unread, title = title))
+                    },
+                )
+            }
+
+            composable(
+                route = VozRoutes.THREAD,
+                arguments = listOf(
+                    navArgument("threadId") { type = NavType.LongType },
+                    navArgument("page") {
+                        type = NavType.IntType
+                        defaultValue = 1
+                    },
+                    navArgument("unread") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) {
+                ThreadScreen(
+                    onBack = { safePopBack(VozRoutes.THREAD) },
+                    onOpenImage = { url, title ->
+                        safeNavigate(VozRoutes.gallery(url, title))
+                    },
+                    onOpenUrl = ::openUrlOrInApp,
+                )
+            }
+
+            composable(
+                route = VozRoutes.GALLERY,
+                arguments = listOf(
+                    navArgument("url") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) {
+                GalleryScreen(
+                    onBack = { safePopBack(VozRoutes.GALLERY) },
+                )
+            }
+
+            composable(VozRoutes.SETTINGS) {
+                SettingsScreen(
+                    onBack = { safePopBack(VozRoutes.SETTINGS) },
+                    onOpenIgnoreList = { safeNavigate(VozRoutes.IGNORE_LIST, singleTop = true) },
+                    onOpenLibrary = { safeNavigate(VozRoutes.library(0), singleTop = true) },
+                )
+            }
         }
     }
 }

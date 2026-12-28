@@ -3,12 +3,15 @@ package com.vozreader.ui.screen.thread
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -31,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vozreader.domain.model.VozReactionType
 import com.vozreader.ui.components.EmoticonPicker
 import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
@@ -67,10 +72,12 @@ import com.vozreader.ui.components.LocalPauseAnimatedImages
 import com.vozreader.ui.components.NavyPaginationStrip
 import com.vozreader.ui.components.PostCard
 import com.vozreader.ui.components.SwipePageContainer
+import com.vozreader.ui.components.UserAvatar
+import com.vozreader.ui.components.VozReactionIcon
 import com.vozreader.ui.theme.LocalVozColors
 import androidx.compose.material3.TopAppBarDefaults
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ThreadScreen(
     onBack: () -> Unit,
@@ -398,7 +405,8 @@ fun ThreadScreen(
                                     isLoggedIn = state.visitor.isLoggedIn,
                                     isOwnPost = isOwnPost,
                                     isMultiQuoteSelected = state.selectedMultiQuoteIds.contains(post.id),
-                                    onReact = { viewModel.reactToPost(post) },
+                                    onReact = { reactionId -> viewModel.reactToPost(post, reactionId) },
+                                    onOpenReactions = { viewModel.openPostReactions(post) },
                                     onQuote = if (!state.isLocked) {
                                         { viewModel.quotePost(post) }
                                     } else {
@@ -494,6 +502,143 @@ fun ThreadScreen(
             dismissButton = {
                 TextButton(onClick = viewModel::dismissDeletePost) {
                     Text("Hủy")
+                }
+            },
+        )
+    }
+
+    state.reactionsDialogPost?.let { targetPost ->
+        var selectedFilter by remember(targetPost.id) { mutableStateOf<VozReactionType?>(null) }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPostReactions,
+            title = { Text("Cảm xúc bài #${targetPost.numberInThread ?: targetPost.id}") },
+            text = {
+                when {
+                    state.isLoadingReactions -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Text("Đang tải danh sách cảm xúc...", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+
+                    state.reactionsError != null -> {
+                        Text(
+                            text = state.reactionsError!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    else -> {
+                        val detail = state.reactionsDetail
+                        val allUsers = detail?.users.orEmpty()
+                        val filteredUsers = if (selectedFilter == null) {
+                            allUsers
+                        } else {
+                            allUsers.filter { it.reaction.type == selectedFilter }
+                        }
+                        val heartCount = detail?.countsByType?.get(VozReactionType.HEART)
+                            ?: allUsers.count { it.reaction.type == VozReactionType.HEART }
+                        val brickCount = detail?.countsByType?.get(VozReactionType.BRICK)
+                            ?: allUsers.count { it.reaction.type == VozReactionType.BRICK }
+                        val totalCount = detail?.countsByType?.values?.sum()?.takeIf { it > 0 }
+                            ?: allUsers.size
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (totalCount > 0) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    FilterChip(
+                                        selected = selectedFilter == null,
+                                        onClick = { selectedFilter = null },
+                                        label = { Text("Tất cả ($totalCount)", style = MaterialTheme.typography.labelSmall) },
+                                    )
+                                    if (heartCount > 0) {
+                                        FilterChip(
+                                            selected = selectedFilter == VozReactionType.HEART,
+                                            onClick = { selectedFilter = VozReactionType.HEART },
+                                            leadingIcon = {
+                                                VozReactionIcon(type = VozReactionType.HEART, size = 14.dp)
+                                            },
+                                            label = { Text("Ưng ($heartCount)", style = MaterialTheme.typography.labelSmall) },
+                                        )
+                                    }
+                                    if (brickCount > 0) {
+                                        FilterChip(
+                                            selected = selectedFilter == VozReactionType.BRICK,
+                                            onClick = { selectedFilter = VozReactionType.BRICK },
+                                            leadingIcon = {
+                                                VozReactionIcon(type = VozReactionType.BRICK, size = 14.dp)
+                                            },
+                                            label = { Text("Gạch ($brickCount)", style = MaterialTheme.typography.labelSmall) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (filteredUsers.isEmpty()) {
+                                Text(
+                                    text = targetPost.reactionSummary ?: "Chưa có dữ liệu cảm xúc chi tiết.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 280.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(
+                                        items = filteredUsers,
+                                        key = { "${it.username}_${it.reaction.id}" },
+                                    ) { entry ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                UserAvatar(
+                                                    username = entry.username,
+                                                    avatarUrl = entry.avatarUrl,
+                                                    sizeDp = 28,
+                                                )
+                                                Text(
+                                                    text = entry.username,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            VozReactionIcon(
+                                                type = entry.reaction.type,
+                                                size = 16.dp,
+                                                imageUrl = entry.reaction.imageUrl,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissPostReactions) {
+                    Text("Đóng")
                 }
             },
         )

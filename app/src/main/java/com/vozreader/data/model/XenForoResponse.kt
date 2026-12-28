@@ -24,6 +24,7 @@ data class XenForoResponse(
     val quote: String? = null,
     val quoteHtml: String? = null,
     val reacted: Boolean? = null,
+    val reactionId: Int? = null,
 ) {
     val isOk: Boolean
         get() = status.equals("ok", ignoreCase = true) && errors.isEmpty()

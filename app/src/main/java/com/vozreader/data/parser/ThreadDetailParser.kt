@@ -3,7 +3,11 @@ package com.vozreader.data.parser
 import com.vozreader.domain.model.BbCodeBlock
 import com.vozreader.domain.model.Post
 import com.vozreader.domain.model.PostAuthor
+import com.vozreader.domain.model.PostReaction
+import com.vozreader.domain.model.PostReactionUser
+import com.vozreader.domain.model.PostReactionsDetail
 import com.vozreader.domain.model.ThreadDetailPage
+import com.vozreader.domain.model.VozReactionType
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -86,6 +90,88 @@ class ThreadDetailParser @Inject constructor(
         )
     }
 
+    /**
+     * Parses a `.reactionsBar` HTML fragment (e.g. returned in XenForo JSON `html.content`
+     * after `/p/{postId}/react`) into a pair of `(reactionSummary, reactions)`.
+     */
+    fun parseReactionsBarFragment(htmlFragment: String): Pair<String?, List<PostReaction>> {
+        if (htmlFragment.isBlank()) return null to emptyList()
+        val fragment = Jsoup.parseBodyFragment(htmlFragment)
+        val bar = fragment.selectFirst(".reactionsBar") ?: fragment.body()
+        val summary = bar.selectFirst(".reactionsBar-link")
+            ?.text()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val reactions = parseReactionsFromBar(bar)
+        return summary to reactions
+    }
+
+    /**
+     * Parses the XenForo `/p/{postId}/reactions` overlay/page into per-type counts and user list.
+     */
+    fun parseReactionsDetail(html: String): PostReactionsDetail {
+        if (html.isBlank()) return PostReactionsDetail()
+        val doc = Jsoup.parse(html)
+
+        val countsByType = linkedMapOf<VozReactionType, Int>()
+
+        // Parse tab counts if present (e.g. `<a class="tabs-tab" href="...reaction_id=1">Ưng (12)</a>`)
+        for (tab in doc.select(".tabs-tab, .hScroller-scroll a[href*='reaction_id']")) {
+            val href = tab.attr("href")
+            val idFromHref = REACTION_ID_QUERY_REGEX.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (idFromHref == null || idFromHref <= 0) continue
+
+            val reactionEl = tab.selectFirst(".reaction")
+            val parsedReaction = reactionEl?.let { parseSingleReaction(it) }
+            val labelText = parsedReaction?.label ?: tab.text()
+            val type = parsedReaction?.type ?: VozReactionType.fromIdOrLabel(idFromHref, labelText)
+            val count = PAREN_COUNT_REGEX.find(tab.text())?.groupValues?.getOrNull(1)
+                ?.replace(",", "")
+                ?.replace(".", "")
+                ?.toIntOrNull()
+            if (count != null && count > 0) {
+                countsByType[type] = count
+            }
+        }
+
+        // Parse individual reacted members (`li.block-row`)
+        val users = mutableListOf<PostReactionUser>()
+        for (row in doc.select("li.block-row, .block-row--separated")) {
+            val usernameEl = row.selectFirst("a.username, .username, .contentRow-header a") ?: continue
+            val username = usernameEl.text().trim().takeIf { it.isNotEmpty() } ?: continue
+            val userId = usernameEl.attr("data-user-id").toLongOrNull()
+                ?: XenForoUrlResolver.extractUserId(usernameEl.attr("href"))
+
+            val avatarImg = row.selectFirst(".avatar img, .contentRow-figure img")
+            val avatarUrl = XenForoUrlResolver.resolveUrl(
+                avatarImg?.attr("data-src")?.ifBlank { avatarImg.attr("src") }
+                    ?: avatarImg?.attr("src"),
+            )
+
+            val reactionEl = row.selectFirst(".reaction, .contentRow-extra .reaction")
+            val reaction = reactionEl?.let { parseSingleReaction(it) }
+                ?: PostReaction(id = VozReactionType.HEART.id, type = VozReactionType.HEART)
+
+            users += PostReactionUser(
+                username = username,
+                userId = userId,
+                avatarUrl = avatarUrl,
+                reaction = reaction,
+            )
+        }
+
+        if (countsByType.isEmpty() && users.isNotEmpty()) {
+            users.groupingBy { it.reaction.type }.eachCount().forEach { (type, count) ->
+                countsByType[type] = count
+            }
+        }
+
+        return PostReactionsDetail(
+            countsByType = countsByType,
+            users = users,
+        )
+    }
+
     private fun parsePost(
         article: Element,
         opUserId: Long?,
@@ -148,12 +234,27 @@ class ThreadDetailParser @Inject constructor(
         val signatureWrapper = article.selectFirst(".message-signature .bbWrapper")
         val signatureBlocks = bbCodeParser.parseElement(signatureWrapper)
 
-        val reactionSummary = article.selectFirst(".reactionsBar-link")
+        val reactionsBar = article.selectFirst(".reactionsBar")
+        val reactionsLink = reactionsBar?.selectFirst(".reactionsBar-link")
+            ?: article.selectFirst(".reactionsBar-link")
+        val reactionSummary = reactionsLink
             ?.text()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+        val reactionsUrl = XenForoUrlResolver.resolveUrl(reactionsLink?.attr("href"))
+        val reactions = parseReactionsFromBar(reactionsBar)
 
-        val isReacted = article.selectFirst(".reaction--reacted, .has-reaction") != null
+        val activeReactionEl = article.selectFirst(
+            ".actionBar .reaction.has-reaction, " +
+                ".actionBar .reaction.reaction--reacted, " +
+                ".actionBar-action--reaction.has-reaction, " +
+                ".actionBar-action--reaction.is-active, " +
+                ".reaction--reacted, " +
+                ".has-reaction",
+        )
+        val myReactionId = parseMyReactionId(activeReactionEl)
+        val isReacted = myReactionId != null || activeReactionEl != null
+
         val canEdit = article.selectFirst(".actionBar-action--edit, a[href*='/edit']") != null
         val canDelete = article.selectFirst(".actionBar-action--delete, a[href*='/delete']") != null
 
@@ -174,11 +275,92 @@ class ThreadDetailParser @Inject constructor(
             attachments = attachments,
             signatureBlocks = signatureBlocks,
             reactionSummary = reactionSummary,
+            reactions = reactions,
+            reactionsUrl = reactionsUrl,
+            myReactionId = myReactionId,
             isReacted = isReacted,
             permalink = permalink,
             canEdit = canEdit,
             canDelete = canDelete,
         )
+    }
+
+    private fun parseReactionsFromBar(reactionsBar: Element?): List<PostReaction> {
+        if (reactionsBar == null) return emptyList()
+        val elements = reactionsBar.select(".reactionSummary .reaction, .reaction")
+        if (elements.isEmpty()) return emptyList()
+
+        val seen = LinkedHashSet<Pair<VozReactionType, Int>>()
+        val result = mutableListOf<PostReaction>()
+        for (el in elements) {
+            val parsed = parseSingleReaction(el) ?: continue
+            if (seen.add(parsed.type to parsed.id)) {
+                result += parsed
+            }
+        }
+        return result
+    }
+
+    private fun parseSingleReaction(element: Element): PostReaction? {
+        val rawId = extractReactionId(element)
+        val img = element.selectFirst("img")
+        val rawLabel = img?.attr("alt")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: img?.attr("title")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: element.attr("title").trim().takeIf { it.isNotEmpty() }
+            ?: element.selectFirst(".reaction-text")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+
+        val type = VozReactionType.fromIdOrLabel(rawId, rawLabel)
+        val resolvedId = rawId ?: type.id
+        if (resolvedId == 0 && rawLabel.isNullOrBlank()) return null
+
+        val rawImgSrc = img?.takeUnless { it.hasClass("reaction-sprite") }
+            ?.let { it.attr("data-src").ifBlank { it.attr("src") } }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.startsWith("data:", ignoreCase = true) }
+        val resolvedImageUrl = XenForoUrlResolver.resolveUrl(rawImgSrc)
+
+        return PostReaction(
+            id = resolvedId,
+            type = type,
+            label = rawLabel ?: type.label,
+            imageUrl = resolvedImageUrl,
+        )
+    }
+
+    private fun parseMyReactionId(activeEl: Element?): Int? {
+        if (activeEl == null) return null
+        extractReactionId(activeEl)?.let { return it }
+
+        val href = activeEl.attr("href")
+        REACTION_ID_QUERY_REGEX.find(href)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?.takeIf { it > 0 }
+            ?.let { return it }
+
+        val label = listOf(
+            activeEl.selectFirst(".reaction-text")?.text(),
+            activeEl.selectFirst("img")?.attr("alt"),
+            activeEl.attr("title"),
+            activeEl.text(),
+        ).firstNotNullOfOrNull { it?.trim()?.takeIf { value -> value.isNotEmpty() } }
+
+        val type = VozReactionType.fromIdOrLabel(null, label)
+        return type.id.takeIf { it > 0 }
+    }
+
+    private fun extractReactionId(element: Element): Int? {
+        element.attr("data-reaction-id").trim().toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        element.attr("data-reaction").trim().toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+
+        val classMatch = REACTION_CLASS_ID_REGEX.find(element.className())
+        classMatch?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+
+        val nestedReaction = element.selectFirst("[data-reaction-id], .reaction")
+        if (nestedReaction != null && nestedReaction !== element) {
+            nestedReaction.attr("data-reaction-id").trim().toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+            REACTION_CLASS_ID_REGEX.find(nestedReaction.className())
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        }
+        return null
     }
 
     private fun parseAttachments(article: Element): List<BbCodeBlock.ImageBlock> {
@@ -205,5 +387,11 @@ class ThreadDetailParser @Inject constructor(
                 isAttachment = true,
             )
         }
+    }
+
+    private companion object {
+        val REACTION_CLASS_ID_REGEX = Regex("""\breaction--(\d+)\b""")
+        val REACTION_ID_QUERY_REGEX = Regex("""[?&]reaction_id=(\d+)""")
+        val PAREN_COUNT_REGEX = Regex("""\((\d[\d.,]*)\)""")
     }
 }

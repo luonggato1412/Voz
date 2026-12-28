@@ -46,6 +46,10 @@ data class ThreadUiState(
     val isMutatingPost: Boolean = false,
     val editingPost: Post? = null,
     val deletingPost: Post? = null,
+    val reactionsDialogPost: Post? = null,
+    val isLoadingReactions: Boolean = false,
+    val reactionsDetail: com.vozreader.domain.model.PostReactionsDetail? = null,
+    val reactionsError: String? = null,
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val error: String? = null,
@@ -381,28 +385,96 @@ class ThreadViewModel @Inject constructor(
         }
     }
 
-    fun reactToPost(post: Post) {
+    fun reactToPost(post: Post, reactionId: Int = com.vozreader.domain.model.VozReactionType.HEART.id) {
         viewModelScope.launch {
             try {
                 val result = interactionRepository.reactToPost(
                     postId = post.id,
-                    reactionId = 1,
+                    reactionId = reactionId,
                     requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
                 )
+                val updatedFragmentHtml = result.response.html?.content?.takeIf { it.isNotBlank() }
+                val parsedBar = updatedFragmentHtml?.let { html ->
+                    runCatching { forumRepository.parseReactionsBarFragment(html) }.getOrNull()
+                }
+                val reactionLabel = com.vozreader.domain.model.VozReactionType
+                    .fromIdOrLabel(reactionId, null)
+                    .label
+                    .lowercase()
+
                 forumRepository.invalidateThreadCache(threadId)
                 localState.update { state ->
                     val updatedPosts = state.posts.map { p ->
-                        if (p.id == post.id) p.copy(isReacted = result.reacted) else p
+                        if (p.id == post.id) {
+                            p.copy(
+                                isReacted = result.reacted,
+                                myReactionId = result.reactionId,
+                                reactionSummary = if (parsedBar != null) parsedBar.first else p.reactionSummary,
+                                reactions = if (parsedBar != null) parsedBar.second else p.reactions,
+                            )
+                        } else {
+                            p
+                        }
                     }
                     state.copy(
                         posts = updatedPosts,
                         snackbarMessage = result.message
-                            ?: if (result.reacted) "Đã thả reaction bài #${post.numberInThread ?: post.id}" else "Đã bỏ reaction",
+                            ?: if (result.reacted) {
+                                "Đã $reactionLabel bài #${post.numberInThread ?: post.id}"
+                            } else {
+                                "Đã bỏ cảm xúc"
+                            },
                     )
                 }
             } catch (e: Exception) {
-                localState.update { it.copy(snackbarMessage = "Thả reaction thất bại: ${e.message}") }
+                localState.update { it.copy(snackbarMessage = "Thả cảm xúc thất bại: ${e.message}") }
             }
+        }
+    }
+
+    fun openPostReactions(post: Post) {
+        localState.update {
+            it.copy(
+                reactionsDialogPost = post,
+                isLoadingReactions = true,
+                reactionsDetail = null,
+                reactionsError = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val detail = forumRepository.getPostReactions(
+                    postId = post.id,
+                    reactionsUrl = post.reactionsUrl,
+                )
+                localState.update {
+                    if (it.reactionsDialogPost?.id != post.id) it
+                    else it.copy(
+                        isLoadingReactions = false,
+                        reactionsDetail = detail,
+                        reactionsError = null,
+                    )
+                }
+            } catch (e: Exception) {
+                localState.update {
+                    if (it.reactionsDialogPost?.id != post.id) it
+                    else it.copy(
+                        isLoadingReactions = false,
+                        reactionsError = e.message ?: "Không thể tải danh sách cảm xúc.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissPostReactions() {
+        localState.update {
+            it.copy(
+                reactionsDialogPost = null,
+                isLoadingReactions = false,
+                reactionsDetail = null,
+                reactionsError = null,
+            )
         }
     }
 

@@ -52,6 +52,7 @@ class XenForoJsonParser @Inject constructor() {
         val message = root["message"].asStringOrNull()
         val quote = root["quote"].asStringOrNull()
         val quoteHtml = root["quoteHtml"].asStringOrNull()
+        val reactionId = root["reactionId"].asFlexibleIntOrNull()
         val reacted = parseReacted(root)
 
         return XenForoResponse(
@@ -64,6 +65,7 @@ class XenForoJsonParser @Inject constructor() {
             quote = quote,
             quoteHtml = quoteHtml,
             reacted = reacted,
+            reactionId = reactionId,
         )
     }
 
