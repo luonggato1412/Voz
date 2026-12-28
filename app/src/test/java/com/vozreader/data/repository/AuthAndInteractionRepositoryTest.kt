@@ -185,11 +185,25 @@ class AuthAndInteractionRepositoryTest {
         authRepository.refreshSession()
         server.takeRequest()
 
-        // React
+        // React (Heart = 1)
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok","reactionId":1,"message":"Đã ưng"}"""))
         val react = interactionRepository.reactToPost(postId = 50021L, reactionId = 1, requestUri = "/t/987654/")
         assertTrue(react.reacted)
-        assertEquals("/p/50021/react", server.takeRequest().path)
+        assertEquals(1, react.reactionId)
+        val reactReq = server.takeRequest()
+        assertEquals("/p/50021/react?reaction_id=1", reactReq.path)
+        assertTrue(!reactReq.getHeader("Origin").isNullOrBlank())
+        assertTrue(reactReq.getHeader("Referer").orEmpty().endsWith("/t/987654/"))
+        assertTrue(reactReq.getHeader("Accept").orEmpty().contains("application/json"))
+
+        // React fallback to /posts/{id}/react when /p/{id}/react returns empty body, plus un-react (reactionId: null)
+        server.enqueue(MockResponse().setResponseCode(200).setBody(""))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok","reactionId":null,"linkReactionId":1}"""))
+        val unreact = interactionRepository.reactToPost(postId = 50021L, reactionId = 2, requestUri = "/t/987654/")
+        assertFalse(unreact.reacted)
+        assertNull(unreact.reactionId)
+        assertEquals("/p/50021/react?reaction_id=2", server.takeRequest().path)
+        assertEquals("/posts/50021/react?reaction_id=2", server.takeRequest().path)
 
         // Edit
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"ok"}"""))

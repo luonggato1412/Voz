@@ -46,6 +46,7 @@ interface InteractionRepository {
         postId: Long,
         reactionId: Int = 1,
         requestUri: String = "/",
+        reactUrl: String? = null,
     ): ReactionResult
 
     suspend fun editPost(
@@ -174,16 +175,43 @@ class DefaultInteractionRepository @Inject constructor(
         postId: Long,
         reactionId: Int,
         requestUri: String,
+        reactUrl: String?,
     ): ReactionResult {
+        val primaryBase = reactUrl?.takeIf { it.isNotBlank() }?.substringBefore('?')
+            ?: "/p/$postId/react"
+        val fallbackBase = when {
+            primaryBase.endsWith("/p/$postId/react") -> "/posts/$postId/react"
+            primaryBase.endsWith("/posts/$postId/react") -> "/p/$postId/react"
+            else -> "/posts/$postId/react"
+        }
+
         val token = authRepository.requireCsrfToken()
-        val httpResponse = vozClient.postForm(
-            pathOrUrl = "/p/$postId/react",
-            formFields = mapOf("reaction_id" to reactionId.toString()),
-            ajaxJson = true,
-            xfToken = token,
-            requestUri = requestUri,
-        )
-        val parsed = parseAndSync(httpResponse.body, httpResponse.statusCode)
+        var httpResponse = sendReactPost(primaryBase, reactionId, token, requestUri)
+
+        // If the short /p/ route returned an empty body or 404/405 (e.g. redirect/route mismatch),
+        // fall back cleanly to the canonical /posts/ route.
+        if ((httpResponse.body.isBlank() || httpResponse.statusCode == 404 || httpResponse.statusCode == 405) &&
+            fallbackBase != primaryBase
+        ) {
+            val fallbackResponse = sendReactPost(fallbackBase, reactionId, token, requestUri)
+            if (fallbackResponse.body.isNotBlank() || fallbackResponse.statusCode in 200..299) {
+                httpResponse = fallbackResponse
+            }
+        }
+
+        val parsed = try {
+            parseAndSync(httpResponse.body, httpResponse.statusCode)
+        } catch (err: VozException.ForumError) {
+            if (isSecurityTokenError(err)) {
+                authRepository.refreshSession()
+                val freshToken = authRepository.requireCsrfToken()
+                val retried = sendReactPost(primaryBase, reactionId, freshToken, requestUri)
+                parseAndSync(retried.body, retried.statusCode)
+            } else {
+                throw err
+            }
+        }
+
         val reacted = parsed.reacted ?: true
         val resolvedReactionId = when {
             !reacted -> null
@@ -196,6 +224,26 @@ class DefaultInteractionRepository @Inject constructor(
             message = parsed.message,
             response = parsed,
         )
+    }
+
+    private suspend fun sendReactPost(
+        basePathOrUrl: String,
+        reactionId: Int,
+        token: String,
+        requestUri: String,
+    ) = vozClient.postForm(
+        pathOrUrl = "$basePathOrUrl?reaction_id=$reactionId",
+        formFields = mapOf("reaction_id" to reactionId.toString()),
+        ajaxJson = true,
+        xfToken = token,
+        requestUri = requestUri,
+    )
+
+    private fun isSecurityTokenError(error: VozException.ForumError): Boolean {
+        val combined = error.errors.joinToString(" ").lowercase()
+        return combined.contains("security error") ||
+            combined.contains("bảo mật") ||
+            combined.contains("csrf")
     }
 
     override suspend fun editPost(
@@ -241,6 +289,18 @@ class DefaultInteractionRepository @Inject constructor(
     }
 
     private fun parseAndSync(body: String, statusCode: Int): XenForoResponse {
+        if (body.isBlank()) {
+            if (statusCode == 204) {
+                return XenForoResponse(status = "ok")
+            }
+            if (statusCode !in 200..299) {
+                throw VozException.ForumError(
+                    errors = listOf("Máy chủ từ chối yêu cầu (HTTP $statusCode)"),
+                    statusCode = statusCode,
+                )
+            }
+            throw VozException.ParseError("Máy chủ trả về phản hồi rỗng (HTTP $statusCode)")
+        }
         val parsed = jsonParser.parseOrThrow(body, statusCode = statusCode)
         authRepository.applyVisitorCounts(parsed.visitor)
         return parsed

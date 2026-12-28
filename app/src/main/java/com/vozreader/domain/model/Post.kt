@@ -76,6 +76,7 @@ data class Post(
     val reactionSummary: String? = null,
     val reactions: List<PostReaction> = emptyList(),
     val reactionsUrl: String? = null,
+    val reactUrl: String? = null,
     val myReactionId: Int? = null,
     val isReacted: Boolean = false,
     val permalink: String? = null,

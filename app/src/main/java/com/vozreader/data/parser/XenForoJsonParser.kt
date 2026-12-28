@@ -38,6 +38,18 @@ class XenForoJsonParser @Inject constructor() {
             throw VozException.ParseError("Empty JSON response from XenForo")
         }
 
+        if (trimmed.startsWith("<")) {
+            val doc = Jsoup.parse(trimmed)
+            val isLoginPage = doc.selectFirst("form[action*='/login/login'], input[name='password']") != null
+            if (isLoginPage) {
+                throw VozException.SessionExpiredException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
+            }
+            val blockMsg = doc.selectFirst(".blockMessage--error, .blockMessage")?.text()?.trim()
+            if (!blockMsg.isNullOrBlank()) {
+                return XenForoResponse(status = "error", errors = listOf(blockMsg))
+            }
+        }
+
         val root = try {
             json.parseToJsonElement(trimmed).jsonObject
         } catch (e: Exception) {
@@ -121,8 +133,10 @@ class XenForoJsonParser @Inject constructor() {
     }
 
     private fun parseReacted(root: JsonObject): Boolean? {
-        val reactionId = root["reactionId"].asFlexibleIntOrNull()
-        if (reactionId != null) return reactionId > 0
+        if (root.containsKey("reactionId")) {
+            val reactionId = root["reactionId"].asFlexibleIntOrNull()
+            return reactionId != null && reactionId > 0
+        }
         val reaction = root["reaction"]
         if (reaction is JsonPrimitive) {
             return reaction.booleanOrNull

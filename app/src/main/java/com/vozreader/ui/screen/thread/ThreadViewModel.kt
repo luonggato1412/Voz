@@ -392,6 +392,7 @@ class ThreadViewModel @Inject constructor(
                     postId = post.id,
                     reactionId = reactionId,
                     requestUri = "/t/$threadId/page-${localState.value.pagination.currentPage}",
+                    reactUrl = post.reactUrl,
                 )
                 val updatedFragmentHtml = result.response.html?.content?.takeIf { it.isNotBlank() }
                 val parsedBar = updatedFragmentHtml?.let { html ->

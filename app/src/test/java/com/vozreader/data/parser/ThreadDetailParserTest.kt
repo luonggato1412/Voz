@@ -151,6 +151,7 @@ class ThreadDetailParserTest {
         assertEquals(2, post21.reactions[1].id)
         assertEquals("Gạch", post21.reactions[1].label)
         assertEquals("https://voz.vn/posts/50021/reactions", post21.reactionsUrl)
+        assertEquals("https://voz.vn/p/50021/react", post21.reactUrl)
         assertEquals(1, post21.myReactionId)
 
         // Fragment returned by /p/{id}/react

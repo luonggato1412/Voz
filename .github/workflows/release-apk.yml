@@ -102,7 +102,7 @@ jobs:
           - Kiểm tra và tải cập nhật APK trực tiếp trong ứng dụng từ GitHub Releases.
           - Vuốt trái/phải trong chuyên mục và thớt để sang trang sau / lùi trang trước.
           - Tải trước ngầm 1–2 trang kế tiếp (Prefetch) giúp vuốt chuyển trang tức thì, có thể tùy chỉnh trong Cài đặt.
-          - Hiển thị đầy đủ biểu tượng Tim (Ưng) & Gạch, xem danh sách chi tiết người thả cảm xúc và sửa lỗi trắng màn hình khi bấm Menu.
+          - Hiển thị đầy đủ biểu tượng Tim (Ưng) & Gạch, xem danh sách chi tiết người thả cảm xúc, sửa lỗi thả cảm xúc trên XenForo 2 và sửa lỗi trắng màn hình khi bấm Menu.
 
           ### Checksum
           - \`${APK_NAME}\`

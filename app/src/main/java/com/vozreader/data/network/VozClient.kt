@@ -89,8 +89,20 @@ class VozClient(
             .url(url)
             .post(formBuilder.build())
 
+        val origin = extractOrigin(baseUrl)
+        if (origin != null) {
+            requestBuilder.header("Origin", origin)
+        }
+        val referer = if (!requestUri.isNullOrBlank()) {
+            resolveUrl(requestUri, ajaxJson = false, xfToken = null, requestUri = null)
+        } else {
+            "${baseUrl.trimEnd('/')}/"
+        }
+        requestBuilder.header("Referer", referer)
+
         if (ajaxJson) {
             requestBuilder.header(VozEndpoints.HEADER_X_REQUESTED_WITH, VozEndpoints.VALUE_XML_HTTP_REQUEST)
+            requestBuilder.header("Accept", "application/json, text/javascript, */*; q=0.01")
         }
         headers.forEach { (k, v) -> requestBuilder.header(k, v) }
 
@@ -212,6 +224,21 @@ class VozClient(
             "$baseFinalUrl#$capturedFragment"
         } else {
             baseFinalUrl
+        }
+    }
+
+    private fun extractOrigin(rawUrl: String): String? {
+        return try {
+            val parsed = rawUrl.toHttpUrl()
+            val defaultPort = (parsed.scheme == "https" && parsed.port == 443) ||
+                (parsed.scheme == "http" && parsed.port == 80)
+            if (defaultPort) {
+                "${parsed.scheme}://${parsed.host}"
+            } else {
+                "${parsed.scheme}://${parsed.host}:${parsed.port}"
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

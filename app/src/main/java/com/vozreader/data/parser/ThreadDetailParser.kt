@@ -244,6 +244,13 @@ class ThreadDetailParser @Inject constructor(
         val reactionsUrl = XenForoUrlResolver.resolveUrl(reactionsLink?.attr("href"))
         val reactions = parseReactionsFromBar(reactionsBar)
 
+        val reactLinkEl = article.selectFirst(
+            ".actionBar a[href*='/react'], " +
+                "a.actionBar-action--reaction[href], " +
+                "a.reaction[href*='/react']",
+        )
+        val reactUrl = normalizeReactBaseUrl(XenForoUrlResolver.resolveUrl(reactLinkEl?.attr("href")))
+
         val activeReactionEl = article.selectFirst(
             ".actionBar .reaction.has-reaction, " +
                 ".actionBar .reaction.reaction--reacted, " +
@@ -277,6 +284,7 @@ class ThreadDetailParser @Inject constructor(
             reactionSummary = reactionSummary,
             reactions = reactions,
             reactionsUrl = reactionsUrl,
+            reactUrl = reactUrl,
             myReactionId = myReactionId,
             isReacted = isReacted,
             permalink = permalink,
@@ -387,6 +395,11 @@ class ThreadDetailParser @Inject constructor(
                 isAttachment = true,
             )
         }
+    }
+
+    private fun normalizeReactBaseUrl(resolvedUrl: String?): String? {
+        val url = resolvedUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return url.substringBefore('?').substringBefore('#')
     }
 
     private companion object {
