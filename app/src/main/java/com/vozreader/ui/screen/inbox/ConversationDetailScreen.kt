@@ -244,17 +244,19 @@ fun ConversationDetailScreen(
                                     }
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                BbCodeBlocksRenderer(
-                                    blocks = msg.contentBlocks,
-                                    onOpenImage = { url, title ->
-                                        val items = ThreadImageExtractor.extractFromMessages(
-                                            messages = state.messages,
-                                            cachedImgurAlbum = { albumId -> imgurRepository?.getCachedAlbum(albumId) },
-                                        )
-                                        onOpenImage(url, title, items)
-                                    },
-                                    onOpenUrl = onOpenUrl,
-                                )
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    BbCodeBlocksRenderer(
+                                        blocks = msg.contentBlocks,
+                                        onOpenImage = { url, title ->
+                                            val items = ThreadImageExtractor.extractFromMessages(
+                                                messages = state.messages,
+                                                cachedImgurAlbum = { albumId -> imgurRepository?.getCachedAlbum(albumId) },
+                                            )
+                                            onOpenImage(url, title, items)
+                                        },
+                                        onOpenUrl = onOpenUrl,
+                                    )
+                                }
                             }
                         }
                     }

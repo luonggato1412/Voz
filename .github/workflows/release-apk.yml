@@ -105,6 +105,7 @@ jobs:
           - Giao diện đọc thớt mới: tự động ẩn thanh tiêu đề & phân trang khi kéo đọc, thu gọn khung trả lời nhanh thành nút nổi ở góc dưới phải, thẻ bài viết 1 hàng nút gọn gàng & menu `⋮`, bộ Adaptive Icon và tên ứng dụng VozReader.
           - Tự động lưu & hiển thị tiến độ đọc trang (`Đọc tới tr. X/Y` / `Đã đọc tr. X/Y`) ngay trên danh sách thớt và tự động mở lại đúng trang đang đọc dở.
           - Trình xem ảnh toàn màn hình hỗ trợ vuốt xem tất cả ảnh trong trang thớt/hội thoại (kể cả album Imgur), dải thumbnail chọn nhanh, phóng to theo tâm chạm, chia sẻ link và tải tất cả ảnh về máy.
+          - Mở liên kết ngoài bằng Chrome Custom Tabs (màu VOZ Navy, quay lại 1 chạm), hỗ trợ bôi đen chọn chữ, sao chép code 1 chạm, sao chép nội dung/link bài viết và chia sẻ thớt.
 
           ### Checksum
           - \`${APK_NAME}\`

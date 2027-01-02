@@ -15,7 +15,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -37,6 +39,7 @@ import com.vozreader.ui.screen.search.SearchScreen
 import com.vozreader.ui.screen.settings.IgnoreListScreen
 import com.vozreader.ui.screen.settings.SettingsScreen
 import com.vozreader.ui.screen.thread.ThreadScreen
+import com.vozreader.ui.theme.LocalVozColors
 import kotlinx.coroutines.launch
 
 object VozRoutes {
@@ -88,7 +91,9 @@ fun AppNavHost(
     hasUpdateAvailable: Boolean = false,
     navController: NavHostController = rememberNavController(),
 ) {
-    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    val vozColors = LocalVozColors.current
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val scope = rememberCoroutineScope()
     var appliedDefaultForum by rememberSaveable { mutableStateOf(false) }
 
@@ -154,11 +159,12 @@ fun AppNavHost(
             navigateByDeepLinkTarget(target)
             return
         }
-        try {
-            uriHandler.openUri(url)
-        } catch (_: Exception) {
-            // Ignore malformed or unhandled URIs cleanly.
-        }
+        ExternalBrowserHelper.openUrl(
+            context = context,
+            url = url,
+            toolbarColorArgb = vozColors.headerBg.toArgb(),
+            isDarkTheme = isDarkTheme,
+        )
     }
 
     // Automatically jump into the user's chosen default forum once on startup

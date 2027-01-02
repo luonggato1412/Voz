@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
@@ -47,11 +48,16 @@ import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -81,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,10 +95,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,9 +121,12 @@ import com.vozreader.ui.components.PostCard
 import com.vozreader.ui.components.SwipePageContainer
 import com.vozreader.ui.components.UserAvatar
 import com.vozreader.ui.components.VozReactionIcon
+import com.vozreader.ui.navigation.ExternalBrowserHelper
+import com.vozreader.ui.navigation.VozShareHelper
 import com.vozreader.ui.screen.gallery.GalleryImageItem
 import com.vozreader.ui.screen.gallery.ThreadImageExtractor
 import com.vozreader.ui.theme.LocalVozColors
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -125,6 +138,9 @@ fun ThreadScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val vozColors = LocalVozColors.current
+    val context = LocalContext.current
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val imgurRepository = LocalImgurAlbumRepository.current
     val listState = rememberLazyListState()
@@ -132,6 +148,7 @@ fun ThreadScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showEmoticons by remember { mutableStateOf(false) }
+    var threadOverflowExpanded by remember { mutableStateOf(false) }
     var isComposerExpanded by rememberSaveable { mutableStateOf(false) }
     var wasSendingReply by remember { mutableStateOf(false) }
     var isHeaderVisible by rememberSaveable { mutableStateOf(true) }
@@ -445,6 +462,53 @@ fun ThreadScreen(
                                             onEdit = { viewModel.startEditPost(post) },
                                             onDelete = { viewModel.startDeletePost(post) },
                                             onIgnoreUser = { viewModel.ignoreAuthor(post) },
+                                            onCopyText = {
+                                                val plain = VozShareHelper.extractPlainText(
+                                                    blocks = post.contentBlocks,
+                                                    includeQuotes = false,
+                                                ).ifBlank {
+                                                    VozShareHelper.extractPlainText(
+                                                        blocks = post.contentBlocks,
+                                                        includeQuotes = true,
+                                                    )
+                                                }
+                                                if (plain.isNotBlank()) {
+                                                    ExternalBrowserHelper.copyToClipboard(
+                                                        context = context,
+                                                        label = "Nội dung bài viết",
+                                                        text = plain,
+                                                    )
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("Đã sao chép nội dung bài viết.")
+                                                    }
+                                                } else {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("Bài viết không có văn bản để sao chép.")
+                                                    }
+                                                }
+                                            },
+                                            onCopyLink = {
+                                                val postUrl = VozShareHelper.buildPostUrl(post.id)
+                                                ExternalBrowserHelper.copyToClipboard(
+                                                    context = context,
+                                                    label = "Link bài viết",
+                                                    text = postUrl,
+                                                )
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("Đã sao chép liên kết bài viết.")
+                                                }
+                                            },
+                                            onSharePost = {
+                                                val sharePayload = VozShareHelper.buildPostShareText(
+                                                    post = post,
+                                                    threadTitle = state.title,
+                                                )
+                                                ExternalBrowserHelper.shareText(
+                                                    context = context,
+                                                    text = sharePayload,
+                                                    chooserTitle = "Chia sẻ bài viết",
+                                                )
+                                            },
                                         )
                                     }
                                 }
@@ -557,8 +621,99 @@ fun ThreadScreen(
                                     tint = vozColors.onHeader,
                                 )
                             }
-                            IconButton(onClick = viewModel::refresh) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Làm mới")
+                            Box {
+                                IconButton(onClick = { threadOverflowExpanded = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Tùy chọn thớt")
+                                }
+                                DropdownMenu(
+                                    expanded = threadOverflowExpanded,
+                                    onDismissRequest = { threadOverflowExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Làm mới") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            threadOverflowExpanded = false
+                                            viewModel.refresh()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Chia sẻ thớt") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.Share,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            threadOverflowExpanded = false
+                                            ExternalBrowserHelper.shareText(
+                                                context = context,
+                                                text = VozShareHelper.buildThreadShareText(
+                                                    title = state.title,
+                                                    threadId = state.threadId,
+                                                    page = state.pagination.currentPage,
+                                                ),
+                                                chooserTitle = "Chia sẻ thớt",
+                                            )
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Sao chép liên kết thớt") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.Link,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            threadOverflowExpanded = false
+                                            val threadUrl = VozShareHelper.buildThreadUrl(
+                                                threadId = state.threadId,
+                                                page = state.pagination.currentPage,
+                                            )
+                                            ExternalBrowserHelper.copyToClipboard(
+                                                context = context,
+                                                label = "Link thớt",
+                                                text = threadUrl,
+                                            )
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Đã sao chép liên kết thớt.")
+                                            }
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Mở trên trình duyệt") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            threadOverflowExpanded = false
+                                            val threadUrl = VozShareHelper.buildThreadUrl(
+                                                threadId = state.threadId,
+                                                page = state.pagination.currentPage,
+                                            )
+                                            ExternalBrowserHelper.openUrl(
+                                                context = context,
+                                                url = threadUrl,
+                                                toolbarColorArgb = vozColors.headerBg.toArgb(),
+                                                isDarkTheme = isDarkTheme,
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         },
                     )

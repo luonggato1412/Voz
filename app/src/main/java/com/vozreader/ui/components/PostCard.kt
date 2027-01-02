@@ -17,16 +17,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.DropdownMenu
@@ -214,13 +218,21 @@ fun PostCard(
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onIgnoreUser: (() -> Unit)? = null,
+    onCopyText: (() -> Unit)? = null,
+    onCopyLink: (() -> Unit)? = null,
+    onSharePost: (() -> Unit)? = null,
 ) {
     var showOverflowMenu by remember(post.id) { mutableStateOf(false) }
 
+    val canCopyTextAction = onCopyText != null
+    val canCopyLinkAction = onCopyLink != null
+    val canShareAction = onSharePost != null
     val canEditAction = isLoggedIn && (post.canEdit || isOwnPost) && onEdit != null
     val canDeleteAction = isLoggedIn && (post.canDelete || isOwnPost) && onDelete != null
     val canIgnoreAction = !isOwnPost && onIgnoreUser != null
-    val hasOverflowActions = canEditAction || canDeleteAction || canIgnoreAction
+    val hasGeneralActions = canCopyTextAction || canCopyLinkAction || canShareAction
+    val hasModActions = canEditAction || canDeleteAction || canIgnoreAction
+    val hasOverflowActions = hasGeneralActions || hasModActions
 
     val hasPrimaryBar = isLoggedIn && (onReact != null || onQuote != null || onToggleMultiQuote != null)
 
@@ -348,6 +360,62 @@ fun PostCard(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
                         ) {
+                            if (canCopyTextAction) {
+                                DropdownMenuItem(
+                                    text = { Text("Sao chép nội dung") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onCopyText?.invoke()
+                                    },
+                                )
+                            }
+                            if (canCopyLinkAction) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            post.numberInThread?.let { "Sao chép link bài #$it" }
+                                                ?: "Sao chép link bài viết",
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Link,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onCopyLink?.invoke()
+                                    },
+                                )
+                            }
+                            if (canShareAction) {
+                                DropdownMenuItem(
+                                    text = { Text("Chia sẻ bài viết") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Share,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onSharePost?.invoke()
+                                    },
+                                )
+                            }
+                            if (hasGeneralActions && hasModActions) {
+                                HorizontalDivider()
+                            }
                             if (canEditAction) {
                                 DropdownMenuItem(
                                     text = { Text("Sửa bài viết") },
@@ -409,12 +477,14 @@ fun PostCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            // Post Body BBCode Blocks
-            BbCodeBlocksRenderer(
-                blocks = post.contentBlocks,
-                onOpenImage = onOpenImage,
-                onOpenUrl = onOpenUrl,
-            )
+            // Post Body BBCode Blocks (long-press anywhere to select & copy text)
+            SelectionContainer {
+                BbCodeBlocksRenderer(
+                    blocks = post.contentBlocks,
+                    onOpenImage = onOpenImage,
+                    onOpenUrl = onOpenUrl,
+                )
+            }
 
             // Attachments
             if (post.attachments.isNotEmpty()) {
