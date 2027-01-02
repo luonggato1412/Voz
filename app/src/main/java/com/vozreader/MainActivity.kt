@@ -23,6 +23,7 @@ import com.vozreader.ui.components.AppUpdateDialog
 import com.vozreader.ui.components.CloudflareWebViewDialog
 import com.vozreader.ui.components.LocalImgurAlbumRepository
 import com.vozreader.ui.navigation.AppNavHost
+import com.vozreader.ui.screen.gallery.GallerySessionStore
 import com.vozreader.ui.theme.VozReaderTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var appUpdateManager: AppUpdateManager
 
+    @Inject
+    lateinit var gallerySessionStore: GallerySessionStore
+
     private val pendingDeepLink = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AppNavHost(
                         forumRepository = forumRepository,
+                        gallerySessionStore = gallerySessionStore,
                         defaultForumId = appearance.defaultForumId,
                         defaultForumTitle = appearance.defaultForumTitle,
                         pendingDeepLinkUrl = deepLinkUrl,

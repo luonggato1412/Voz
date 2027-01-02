@@ -14,6 +14,8 @@ import javax.inject.Singleton
 
 interface ImgurAlbumRepository {
     suspend fun fetchAlbum(albumId: String): ImgurAlbumResult?
+
+    fun getCachedAlbum(albumId: String): ImgurAlbumResult? = null
 }
 
 /**
@@ -40,6 +42,12 @@ class DefaultImgurAlbumRepository(
     }
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+
+    override fun getCachedAlbum(albumId: String): ImgurAlbumResult? {
+        val cleanId = albumId.trim()
+        if (cleanId.isEmpty()) return null
+        return (cache[cleanId] as? CacheEntry.Loaded)?.result
+    }
 
     override suspend fun fetchAlbum(albumId: String): ImgurAlbumResult? {
         val cleanId = albumId.trim()

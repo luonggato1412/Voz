@@ -104,25 +104,29 @@ import com.vozreader.ui.components.EmoticonPicker
 import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
+import com.vozreader.ui.components.LocalImgurAlbumRepository
 import com.vozreader.ui.components.LocalPauseAnimatedImages
 import com.vozreader.ui.components.NavyPaginationStrip
 import com.vozreader.ui.components.PostCard
 import com.vozreader.ui.components.SwipePageContainer
 import com.vozreader.ui.components.UserAvatar
 import com.vozreader.ui.components.VozReactionIcon
+import com.vozreader.ui.screen.gallery.GalleryImageItem
+import com.vozreader.ui.screen.gallery.ThreadImageExtractor
 import com.vozreader.ui.theme.LocalVozColors
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ThreadScreen(
     onBack: () -> Unit,
-    onOpenImage: (url: String, title: String?) -> Unit,
+    onOpenImage: (url: String, title: String?, galleryItems: List<GalleryImageItem>) -> Unit,
     onOpenUrl: (url: String) -> Unit,
     viewModel: ThreadViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val vozColors = LocalVozColors.current
     val density = LocalDensity.current
+    val imgurRepository = LocalImgurAlbumRepository.current
     val listState = rememberLazyListState()
     val pullToRefreshState = rememberPullToRefreshState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -411,7 +415,13 @@ fun ThreadScreen(
                                             state.visitor.userId == post.author.userId
                                         PostCard(
                                             post = post,
-                                            onOpenImage = onOpenImage,
+                                            onOpenImage = { url, title ->
+                                                val pageImages = ThreadImageExtractor.extractFromPosts(
+                                                    posts = state.visiblePosts,
+                                                    cachedImgurAlbum = { albumId -> imgurRepository?.getCachedAlbum(albumId) },
+                                                )
+                                                onOpenImage(url, title, pageImages)
+                                            },
                                             onOpenUrl = onOpenUrl,
                                             isHighlighted = state.anchorPostId == post.id,
                                             isLoggedIn = state.visitor.isLoggedIn,

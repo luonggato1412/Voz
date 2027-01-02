@@ -53,18 +53,22 @@ import com.vozreader.ui.components.EmoticonPicker
 import com.vozreader.ui.components.EmptyView
 import com.vozreader.ui.components.ErrorView
 import com.vozreader.ui.components.LoadingView
+import com.vozreader.ui.components.LocalImgurAlbumRepository
 import com.vozreader.ui.components.PaginationBar
 import com.vozreader.ui.components.UserAvatar
+import com.vozreader.ui.screen.gallery.GalleryImageItem
+import com.vozreader.ui.screen.gallery.ThreadImageExtractor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationDetailScreen(
     onBack: () -> Unit,
-    onOpenImage: (url: String, title: String?) -> Unit,
+    onOpenImage: (url: String, title: String?, galleryItems: List<GalleryImageItem>) -> Unit,
     onOpenUrl: (url: String) -> Unit,
     viewModel: ConversationDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val imgurRepository = LocalImgurAlbumRepository.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showEmoticons by remember { mutableStateOf(false) }
 
@@ -242,7 +246,13 @@ fun ConversationDetailScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                 BbCodeBlocksRenderer(
                                     blocks = msg.contentBlocks,
-                                    onOpenImage = onOpenImage,
+                                    onOpenImage = { url, title ->
+                                        val items = ThreadImageExtractor.extractFromMessages(
+                                            messages = state.messages,
+                                            cachedImgurAlbum = { albumId -> imgurRepository?.getCachedAlbum(albumId) },
+                                        )
+                                        onOpenImage(url, title, items)
+                                    },
                                     onOpenUrl = onOpenUrl,
                                 )
                             }

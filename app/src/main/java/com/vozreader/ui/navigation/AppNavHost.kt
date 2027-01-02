@@ -27,6 +27,7 @@ import com.vozreader.data.repository.ForumRepository
 import com.vozreader.ui.screen.auth.AuthScreen
 import com.vozreader.ui.screen.forum.ForumScreen
 import com.vozreader.ui.screen.gallery.GalleryScreen
+import com.vozreader.ui.screen.gallery.GallerySessionStore
 import com.vozreader.ui.screen.home.HomeScreen
 import com.vozreader.ui.screen.inbox.AlertsScreen
 import com.vozreader.ui.screen.inbox.ConversationDetailScreen
@@ -50,7 +51,7 @@ object VozRoutes {
     const val CONVERSATION_DETAIL = "conversation/{conversationId}?title={title}"
     const val FORUM = "forum/{forumId}?title={title}"
     const val THREAD = "thread/{threadId}?page={page}&unread={unread}&title={title}"
-    const val GALLERY = "gallery?url={url}&title={title}"
+    const val GALLERY = "gallery?url={url}&title={title}&sessionId={sessionId}"
 
     fun library(initialTab: Int = 0): String = "library?tab=$initialTab"
 
@@ -64,8 +65,12 @@ object VozRoutes {
         title: String = "",
     ): String = "thread/$threadId?page=$page&unread=$unread&title=${Uri.encode(title)}"
 
-    fun gallery(url: String, title: String? = null): String =
-        "gallery?url=${Uri.encode(url)}&title=${Uri.encode(title.orEmpty())}"
+    fun gallery(
+        url: String,
+        title: String? = null,
+        sessionId: String? = null,
+    ): String =
+        "gallery?url=${Uri.encode(url)}&title=${Uri.encode(title.orEmpty())}&sessionId=${Uri.encode(sessionId.orEmpty())}"
 
     fun conversationDetail(conversationId: Long, title: String = ""): String =
         "conversation/$conversationId?title=${Uri.encode(title)}"
@@ -74,6 +79,7 @@ object VozRoutes {
 @Composable
 fun AppNavHost(
     forumRepository: ForumRepository,
+    gallerySessionStore: GallerySessionStore,
     defaultForumId: Long? = null,
     defaultForumTitle: String? = null,
     pendingDeepLinkUrl: String? = null,
@@ -295,8 +301,13 @@ fun AppNavHost(
             ) {
                 ConversationDetailScreen(
                     onBack = { safePopBack(VozRoutes.CONVERSATION_DETAIL) },
-                    onOpenImage = { url, title ->
-                        safeNavigate(VozRoutes.gallery(url, title))
+                    onOpenImage = { url, title, items ->
+                        val session = gallerySessionStore.createSession(
+                            items = items,
+                            selectedUrl = url,
+                            selectedTitle = title,
+                        )
+                        safeNavigate(VozRoutes.gallery(url = url, title = title, sessionId = session.id))
                     },
                     onOpenUrl = ::openUrlOrInApp,
                 )
@@ -350,8 +361,13 @@ fun AppNavHost(
             ) {
                 ThreadScreen(
                     onBack = { safePopBack(VozRoutes.THREAD) },
-                    onOpenImage = { url, title ->
-                        safeNavigate(VozRoutes.gallery(url, title))
+                    onOpenImage = { url, title, items ->
+                        val session = gallerySessionStore.createSession(
+                            items = items,
+                            selectedUrl = url,
+                            selectedTitle = title,
+                        )
+                        safeNavigate(VozRoutes.gallery(url = url, title = title, sessionId = session.id))
                     },
                     onOpenUrl = ::openUrlOrInApp,
                 )
@@ -365,6 +381,10 @@ fun AppNavHost(
                         defaultValue = ""
                     },
                     navArgument("title") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("sessionId") {
                         type = NavType.StringType
                         defaultValue = ""
                     },
